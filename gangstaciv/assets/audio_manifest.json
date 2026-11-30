@@ -1,0 +1,105 @@
+{
+  "version": 2,
+  "instructions": "GangstaCiv 5-Age Gangsta Rap OST (bgm_stone, bgm_medieval, bgm_streets, bgm_lunar, bgm_galactic, bgm_boss) plus 6 foley SFX.",
+  "fallback": "procedural",
+  "music": [
+    {
+      "id": "bgm_stone",
+      "paths": [
+        "assets/audio/bgm_stone.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bgm_medieval",
+      "paths": [
+        "assets/audio/bgm_medieval.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bgm_streets",
+      "paths": [
+        "assets/audio/bgm_streets.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bgm_lunar",
+      "paths": [
+        "assets/audio/bgm_lunar.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bgm_galactic",
+      "paths": [
+        "assets/audio/bgm_galactic.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bgm_boss",
+      "paths": [
+        "assets/audio/bgm_boss.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    }
+  ],
+  "sfx": [
+    {
+      "id": "sfx_cash",
+      "paths": [
+        "assets/audio/sfx_cash.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sfx_alarm",
+      "paths": [
+        "assets/audio/sfx_alarm.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sfx_punch",
+      "paths": [
+        "assets/audio/sfx_punch.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sfx_powerup",
+      "paths": [
+        "assets/audio/sfx_powerup.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sfx_door",
+      "paths": [
+        "assets/audio/sfx_door.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sfx_crowd",
+      "paths": [
+        "assets/audio/sfx_crowd.mp3"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    }
+  ]
+}

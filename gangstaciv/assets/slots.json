@@ -1,0 +1,294 @@
+{
+  "version": 2,
+  "instructions": "Drop Diana's rendered images into assets/ (overlord.png, boss_1..boss_5.png, card_1..card_4.png) and set present to true. Load the game over a local HTTP server to use the pack. For sticker renders, save each PNG to its listed path and set present to true.",
+  "portraits": [
+    {
+      "id": "player_overlord",
+      "paths": [
+        "assets/overlord.jpg",
+        "assets/portraits/player_overlord.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "boss_t1_kenji",
+      "paths": [
+        "assets/boss_1.jpg",
+        "assets/portraits/boss_t1_kenji.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "boss_t2_reiko",
+      "paths": [
+        "assets/boss_2.jpg",
+        "assets/portraits/boss_t2_reiko.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "boss_t3_tadashi",
+      "paths": [
+        "assets/boss_3.jpg",
+        "assets/portraits/boss_t3_tadashi.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "boss_t4_pompadour",
+      "paths": [
+        "assets/boss_4.jpg",
+        "assets/portraits/boss_t4_pompadour.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "boss_t5_cassettex",
+      "paths": [
+        "assets/boss_5.jpg",
+        "assets/portraits/boss_t5_cassettex.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "overlord_stone",
+      "paths": [
+        "assets/overlord_stone.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "boss_stone",
+      "paths": [
+        "assets/boss_stone.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "overlord_medieval",
+      "paths": [
+        "assets/overlord_medieval.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "boss_medieval",
+      "paths": [
+        "assets/boss_medieval.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    }
+  ],
+  "cutins": [
+    {
+      "id": "cutin_overdrive",
+      "paths": [
+        "assets/card_1.jpg",
+        "assets/cutins/cutin_overdrive.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "cutin_boss_challenge",
+      "paths": [
+        "assets/card_2.jpg",
+        "assets/cutins/cutin_boss_challenge.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "cutin_boss_victory",
+      "paths": [
+        "assets/card_3.jpg",
+        "assets/cutins/cutin_boss_victory.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "cutin_timeline_takeover",
+      "paths": [
+        "assets/card_4.jpg",
+        "assets/cutins/cutin_timeline_takeover.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    }
+  ],
+  "backdrops": [
+    {
+      "id": "bg_era_1",
+      "paths": [
+        "assets/bg_era_1.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bg_era_2",
+      "paths": [
+        "assets/bg_era_2.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bg_era_3",
+      "paths": [
+        "assets/bg_era_3.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bg_era_4",
+      "paths": [
+        "assets/bg_era_4.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "bg_era_5",
+      "paths": [
+        "assets/bg_era_5.jpg"
+      ],
+      "present": true,
+      "fallback": "procedural"
+    }
+  ],
+  "stickers": [
+    {
+      "id": "tag_bass",
+      "path": "assets/stickers/tag_bass.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "tag_chrome",
+      "path": "assets/stickers/tag_chrome.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "tag_heat",
+      "path": "assets/stickers/tag_heat.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "tag_hustle",
+      "path": "assets/stickers/tag_hustle.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "tag_swarm",
+      "path": "assets/stickers/tag_swarm.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "tag_void",
+      "path": "assets/stickers/tag_void.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sticker_mecha_cat",
+      "path": "assets/stickers/sticker_mecha_cat.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sticker_lowrider",
+      "path": "assets/stickers/sticker_lowrider.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sticker_chibi_gang",
+      "path": "assets/stickers/sticker_chibi_gang.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "sticker_crown_skull",
+      "path": "assets/stickers/sticker_crown_skull.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "crew_lookout",
+      "path": "assets/stickers/crew_lookout.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "crew_hacker",
+      "path": "assets/stickers/crew_hacker.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "crew_bouncer",
+      "path": "assets/stickers/crew_bouncer.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "crew_bass_cannon",
+      "path": "assets/stickers/crew_bass_cannon.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "item_turbotape",
+      "path": "assets/stickers/item_turbotape.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "item_ramen",
+      "path": "assets/stickers/item_ramen.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "item_tamagomech",
+      "path": "assets/stickers/item_tamagomech.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "item_chains",
+      "path": "assets/stickers/item_chains.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "stamp_boss_warning",
+      "path": "assets/stickers/stamp_boss_warning.jpg",
+      "present": true,
+      "fallback": "procedural"
+    },
+    {
+      "id": "stamp_dynasty_fallen",
+      "path": "assets/stickers/stamp_dynasty_fallen.jpg",
+      "present": true,
+      "fallback": "procedural"
+    }
+  ]
+}

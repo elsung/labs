@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#211536">
+  <meta name="description" content="Start with a caveman and a rock. Build a dynasty across five Ages of History.">
+  <title>GangstaCiv</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="data.js" defer></script>
+  <script src="assets.js" defer></script>
+  <script src="canvas_world.js" defer></script>
+  <script src="sfx.js" defer></script>
+  <script src="music.js" defer></script>
+  <script src="skills.js" defer></script>
+  <script src="dilemmas.js" defer></script>
+  <script src="market.js" defer></script>
+  <script src="anime_fx.js" defer></script>
+  <script src="chaos.js" defer></script>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="cabinet crt-on" id="cabinet" data-unlocks="0">
+    <div class="arena-column">
+      <section class="stage" id="stage" aria-label="Side-scrolling conquest arena">
+        <div class="map-viewport">
+          <canvas id="world" width="720" height="500" tabindex="0" aria-label="Conquest avenue. Your crew pushes automatically. Tap to rally, block raids, or collect loot. Use Left and Right to pan, or Enter to rally the front."></canvas>
+        </div>
+        <div class="stakes-aura" aria-hidden="true"></div>
+        <div class="hq-hit-flash" aria-hidden="true"></div>
+      </section>
+
+      <header class="arena-hud">
+        <div class="hud">
+          <div class="brand">
+            <span class="hud-portraits">
+              <span class="avatar" aria-label="Dynasty leader" role="img"><span aria-hidden="true">♛</span><img id="overlord-avatar" alt="" hidden></span>
+              <img id="chibi-mood" class="sticker" data-sticker-id="mood_smirk" alt="Chibi mood: confident">
+            </span>
+            <div><strong class="hud-title">Gangsta<span>Civ</span></strong><span class="hud-subtitle">STONE AGE TO GALACTIC SYNDICATE</span><span id="tier-badge">STONE AGE · PEBBLE MOB</span></div>
+          </div>
+          <div class="wallet" aria-label="Syndicate status">
+            <div><span class="label">CASH</span><strong id="cash">$0</strong></div>
+            <div><span class="label">CASH / SEC</span><strong id="cps">$0</strong></div>
+            <div data-feature="crew" hidden><span class="label">CREW</span><strong id="crew-count">0</strong></div>
+            <div data-feature="crew" hidden><span class="label" id="district">ERA 1 TURF</span><strong id="turf-value">0%</strong></div>
+          </div>
+          <div class="hq-status">
+            <span class="label" id="hq-label">HQ HP</span><strong id="hq-reading">100/100</strong>
+            <progress id="hq-health" max="100" value="100" aria-labelledby="hq-label"></progress>
+            <button id="hq-repair" type="button" hidden>REPAIR HQ <small id="hq-repair-price"></small></button>
+          </div>
+          <button id="pause-toggle" type="button" aria-label="Pause street" aria-keyshortcuts="P" title="Pause or play (P)">⏸ PAUSE</button>
+          <button id="settings-toggle" type="button" aria-label="Settings" title="Settings">⚙</button>
+        </div>
+        <p id="planning-badge" role="status" hidden>⏸ PAUSED — PLANNING</p>
+        <div class="mission" id="mission">
+          <span class="live-dot" aria-hidden="true"></span>
+          <strong id="mission-text">TAP CLUB UGH · RUN THEM PEBBLES!</strong>
+          <span id="contested-badge" hidden>🔥 CONTESTED!</span>
+          <span id="clash-reading" hidden></span>
+          <span class="heat-stars" data-feature="heat" hidden id="heat-stars" role="img" aria-label="Heat 0 of 5"><span>★</span><span>★</span><span>★</span><span>★</span><span>★</span></span>
+        </div>
+        <div class="empire" data-feature="crew" hidden aria-label="Empire expansion">
+          <strong id="scale-badge">100M VALLEY</strong>
+          <ol id="empire-nodes" aria-label="Ages"></ol>
+        </div>
+        <div class="synergies hud-synergies" data-synergies hidden></div>
+      </header>
+
+      <div class="arena-controls" hidden>
+        <p id="stage-hint">TAP THE AVENUE TO RALLY</p>
+        <div class="stage-actions" role="group" aria-label="Street actions">
+          <button id="overdrive" data-feature="overdrive" hidden type="button" disabled><span id="hype-fill"></span><span>⚡ OVERDRIVE</span><small id="hype-reading">HYPE 0%</small></button>
+          <button id="overdrive-hold" data-feature="overdrive" hidden class="tactical-button" type="button" aria-pressed="false" title="Hold Overdrive for manual activation">HOLD</button>
+          <button id="lay-low" data-feature="heat" hidden class="tactical-button" type="button" disabled>LAY LOW</button>
+          <button id="stakes-toggle" class="tactical-button" type="button" hidden><span>🔥 STAKES</span><small id="stakes-reading">×1 NORMAL</small></button>
+          <button id="stakes-cool" class="tactical-button" type="button" title="Lower Stakes one tier. Raising Stakes locks for 15 street seconds." hidden>COOL OFF</button>
+          <button id="draft-button" class="ready-pill" type="button" hidden>🃏 DRAFT READY</button>
+          <button id="boss-button" class="ready-pill challenge" type="button" hidden><span id="boss-action-title">⚔️ FIGHT BOSS!</span><small id="boss-action-note">12s SHOWDOWN</small></button>
+        </div>
+      </div>
+    </div>
+
+    <button class="drawer-backdrop" id="drawer-backdrop" type="button" aria-label="Close command drawer" tabindex="-1"></button>
+    <section class="command-column" data-feature="crew" hidden aria-label="Command panel">
+      <div class="command-heading"><span class="live-dot" aria-hidden="true"></span><h2>COMMAND PANEL</h2></div>
+      <div class="tabs" role="tablist" aria-label="Command panel">
+        <button id="crew-tab" data-feature="crew" hidden data-title="CREW" type="button" role="tab" aria-controls="tab-crew" aria-selected="true"><span>👥</span> CREW<i hidden></i></button>
+        <button id="market-tab" data-feature="market" hidden data-title="MARKET" type="button" role="tab" aria-controls="tab-market" aria-selected="false" tabindex="-1"><span>📦</span> MARKET<i hidden></i></button>
+        <button id="chaos-tab" data-feature="chaos" hidden data-title="CHAOS" type="button" role="tab" aria-controls="tab-chaos" aria-selected="false" tabindex="-1"><span>🃏</span> CHAOS<span class="desktop-tab-label"> + TECH</span><i hidden></i><b id="clout-badge" hidden></b></button>
+      </div>
+      <div class="deck" id="command-drawer">
+        <div class="drawer-heading"><h2 id="drawer-title">CREW</h2><button id="drawer-close" type="button" aria-label="Close command drawer">×</button></div>
+        <div class="pager"><span class="pager-id">◈ PAGER</span><div class="pager-window"><div class="pager-track" id="pager-track" aria-hidden="true"></div></div></div>
+        <div id="tab-crew" class="panel" role="tabpanel" aria-labelledby="crew-tab">
+          <div class="deck-bar zine-deck-bar">
+            <div class="sticker-heading"><img class="sticker" data-sticker-id="sticker_lowrider" alt=""><div><h2>Recruit crew</h2><p>Earn cash and claim turf together.</p></div></div>
+            <div class="buy-modes" role="group" aria-label="Purchase quantity">
+              <button type="button" data-mode="1" aria-pressed="true">×1</button>
+              <button type="button" data-mode="10" aria-pressed="false">×10</button>
+              <button type="button" data-mode="max" aria-pressed="false">MAX</button>
+            </div>
+          </div>
+          <div id="crew-rescue" hidden>
+            <button id="crew-bail-toggle" type="button" aria-expanded="false" aria-controls="rescue-options"></button>
+            <div id="rescue-options" hidden>
+              <p id="jailed-roster"></p>
+              <div class="rescue-actions">
+                <button id="crew-bail-pay" type="button"></button>
+                <button id="crew-jailbreak" type="button"></button>
+              </div>
+            </div>
+          </div>
+          <div class="card-list" id="crew-list"></div>
+          <p class="deck-footer" id="crew-unlock"></p>
+        </div>
+        <div id="tab-market" class="panel" role="tabpanel" aria-labelledby="market-tab" hidden>
+          <div class="market-header">
+            <div class="deck-bar zine-deck-bar"><div class="sticker-heading"><h2>Trading Board</h2></div><span id="market-clock">NEXT DROP 10s</span></div>
+            <div class="stash-reading"><strong id="stash-label">STASH 0 / 12</strong><span id="market-risk"></span></div>
+            <progress id="stash-capacity" max="12" value="0" aria-labelledby="stash-label"></progress>
+            <div class="market-location"><strong id="market-location"></strong><span id="market-demand"></span></div>
+            <div id="market-spots" role="group" aria-label="Run stash to a claimed district"></div>
+            <progress id="market-countdown" max="10" value="10" aria-label="Time until next price drop"></progress>
+            <p id="market-event" role="status" hidden></p>
+          </div>
+          <div class="card-list" id="market-list"></div>
+        </div>
+        <div id="tab-chaos" class="panel" role="tabpanel" aria-labelledby="chaos-tab" hidden>
+          <div class="chaos-views" role="group" aria-label="Chaos and tech views">
+            <button id="chaos-view-toggle" type="button" aria-pressed="true" aria-controls="chaos-deals-view">DEALS + TECH</button>
+            <button id="skills-view-toggle" type="button" aria-pressed="false" aria-controls="skills-view">SKILLS</button>
+          </div>
+          <section id="skills-view" aria-labelledby="skills-title" hidden>
+            <div class="deck-bar"><h2 id="skills-title">Skill Tree</h2><strong id="skill-clout"></strong></div>
+            <div id="skill-branches"></div>
+          </section>
+          <div id="chaos-deals-view">
+            <button id="draft-banner" type="button" hidden><strong>🃏 DRAFT READY</strong><small></small></button>
+            <section class="loan-panel" data-feature="heat" hidden aria-labelledby="loan-title">
+              <div><h2 id="loan-title">Loan Shark</h2><p id="loan-note"></p></div>
+              <button id="loan-action" type="button"></button>
+              <progress id="loan-clock" max="90" aria-label="Loan repayment deadline" hidden></progress>
+            </section>
+            <div class="deck-bar zine-deck-bar">
+              <div class="sticker-heading"><img class="sticker" data-sticker-id="tag_hustle" alt=""><div><h2>Active Chaos Deals</h2><p id="no-deals">Draft at landmarks 2 and 4 and after every boss.</p></div></div>
+              <span class="label" id="chaos-slots"></span>
+            </div>
+            <div class="synergies" data-synergies hidden></div>
+            <div class="card-list" id="active-deals"></div>
+            <section class="combo-log" hidden><h2>Combo Log</h2><ul id="combo-log"></ul></section>
+            <div class="deck-bar"><div><h2>Permanent upgrades</h2><p>Carry these across timelines.</p></div></div>
+            <div class="card-list" id="upgrade-list"></div>
+            <p class="deck-footer" id="upgrade-unlock" hidden>All upgrades owned.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="dilemma-modal" aria-labelledby="dilemma-title" aria-describedby="dilemma-copy">
+      <header class="manga-panel dilemma-panel">
+        <img id="dilemma-sticker" class="sticker panel-sticker" alt="">
+        <div class="comic-speech"><div class="dilemma-eyebrow">⏸ <span id="dilemma-kind">STREET DILEMMA</span></div><h2 id="dilemma-title"></h2></div>
+      </header>
+      <p id="dilemma-copy"></p>
+      <div id="dilemma-choices"></div>
+    </dialog>
+    <dialog id="settings-modal" aria-labelledby="settings-title">
+      <form method="dialog" class="boss-close"><button aria-label="Close settings">×</button></form>
+      <h2 id="settings-title">Settings</h2>
+      <div class="settings" role="group" aria-label="Arcade settings">
+        <button id="music-toggle" type="button" aria-pressed="true">Music</button>
+        <button id="soundtrack-toggle" type="button" aria-pressed="false" aria-label="Studio soundtrack">MOTIF</button>
+        <button id="audio-toggle" type="button" aria-pressed="true">Sound effects</button>
+        <button id="crt-toggle" type="button" aria-pressed="true">CRT scanlines</button>
+      </div>
+      <button class="settings-link" id="skip-tutorial" type="button">Skip Tutorial / Unlock All</button>
+      <button class="settings-link" id="reset-save" type="button">Reset Save</button>
+    </dialog>
+    <dialog id="dynasty-screen" aria-labelledby="dynasty-title">
+      <div class="dynasty-content">
+        <header class="dynasty-hero">
+          <div class="dynasty-collage" aria-hidden="true">
+            <div class="collage-print print-stone"><img src="assets/overlord_stone.png" alt=""></div>
+            <div class="collage-print print-boss"><img src="assets/boss_1.png" alt=""></div>
+            <div class="collage-print print-cutin"><img src="assets/card_1.png" alt=""></div>
+            <img class="sticker collage-gang" data-sticker-id="sticker_chibi_gang" alt="">
+            <img class="sticker collage-cat" data-sticker-id="sticker_mecha_cat" alt="">
+            <img class="sticker collage-car" data-sticker-id="sticker_lowrider" alt="">
+            <img class="sticker collage-crown" data-sticker-id="sticker_crown_skull" alt="">
+          </div>
+          <h1 id="dynasty-title">Gangsta<span>Civ</span></h1>
+          <p class="dynasty-subtitle">STONE AGE TO GALACTIC SYNDICATE</p>
+        </header>
+        <div id="first-dynasty">
+          <p>Drop a Focus Rally at Club Ugh. Use rival bounties to recruit crew, hold your HQ, and conquer five Ages.</p>
+          <button id="start-dynasty" type="button" autofocus>▶ START ERA 1: STONE AGE</button>
+        </div>
+        <div id="dynasty-selection" hidden>
+          <section aria-labelledby="heir-title">
+            <h2 id="heir-title"><span class="avatar heir-avatar" aria-label="Dynasty leader" role="img"><span aria-hidden="true">♛</span><img id="dynasty-avatar" alt="" hidden></span> CHOOSE YOUR HEIR <small>1 OF 3</small></h2>
+            <div id="heir-options"></div>
+          </section>
+          <section class="dynasty-tech" aria-labelledby="tech-title">
+            <header><h2 id="tech-title">DYNASTY TECH TREE</h2><strong id="legacy-balance" role="status"></strong></header>
+            <div id="tech-options"></div>
+          </section>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="fallen-modal" aria-labelledby="fallen-title">
+      <header class="fallen-splash">
+        <img class="sticker fallen-stamp" data-sticker-id="stamp_dynasty_fallen" alt="">
+        <span class="avatar dynasty-avatar" aria-label="Fallen dynasty leader" role="img"><span aria-hidden="true">♛</span><img id="fallen-avatar" alt="" hidden></span>
+        <img class="sticker fallen-gang" data-sticker-id="sticker_chibi_gang" alt="">
+        <h2 id="fallen-title">DYNASTY FALLEN!</h2>
+      </header>
+      <p class="issue-seal">ISSUE ENDED // NEXT HEIR UP!</p>
+      <p id="fallen-cause" role="status" hidden></p>
+      <dl class="run-summary">
+        <div><dt>Age reached</dt><dd id="fallen-age"></dd></div>
+        <div><dt>Landmarks claimed</dt><dd id="fallen-landmarks"></dd></div>
+        <div><dt>Legacy REP earned</dt><dd id="fallen-rep"></dd></div>
+      </dl>
+      <button id="raise-heir" type="button">👑 RAISE NEXT HEIR</button>
+    </dialog>
+    <dialog id="chaos-modal" aria-labelledby="chaos-title">
+      <form method="dialog" class="boss-close" id="draft-close"><button aria-label="Close Chaos Deal draft">×</button></form>
+      <header><h2 id="chaos-title"><span>⚡ PICK YOUR POWERUP</span> <small>// CHAOS DRAFT</small></h2><p id="draft-instructions"></p></header>
+      <div id="chaos-options"></div>
+      <div class="draft-actions">
+        <button id="draft-reroll" type="button">REROLL</button>
+        <button id="draft-skip" type="button">SKIP</button>
+        <button id="draft-back" type="button" hidden>BACK TO DRAFT</button>
+      </div>
+    </dialog>
+    <div id="anime-cutin-overlay" popover="manual" hidden>
+      <div class="cutin-banner">
+        <canvas id="cutin-art" width="384" height="172" aria-hidden="true"></canvas>
+        <div class="cutin-lines" aria-hidden="true"></div>
+        <strong id="cutin-lettering" role="status"></strong>
+      </div>
+    </div>
+    <dialog id="boss-modal" aria-labelledby="boss-name">
+      <form method="dialog" class="boss-close"><button aria-label="Close boss showdown">×</button></form>
+      <div class="boss-splash">
+        <canvas class="boss-art" id="boss-art" width="768" height="460" aria-hidden="true"></canvas>
+        <img class="sticker boss-stamp" data-sticker-id="stamp_boss_warning" alt="">
+      </div>
+      <div class="boss-copy"><span class="label" id="boss-title"></span><h2 id="boss-name"></h2><p id="boss-quote"></p></div>
+      <div class="boss-round"><span>RIVAL HP</span><span id="boss-crew"></span><strong id="boss-hp"></strong></div>
+      <progress id="boss-health" aria-label="Boss health"></progress>
+      <div class="boss-round"><span id="boss-clock"></span><strong id="boss-guard"></strong></div>
+      <progress id="boss-countdown" max="12" value="12" aria-label="Showdown time remaining"></progress>
+      <p id="boss-status" role="status"></p>
+      <div class="boss-moves">
+        <button type="button" data-move="0"><img class="sticker" data-sticker-id="tag_bass" alt=""> ORBITAL BASS DROP <small>BOOST CREW FIRE</small></button>
+        <button type="button" data-move="1"><img class="sticker" data-sticker-id="tag_swarm" alt=""> CREW SWARM <small>SCALES WITH CREW</small></button>
+        <button type="button" data-move="2"><img class="sticker" data-sticker-id="tag_chrome" alt=""> CASH CANNON <small>SPENDS CASH</small></button>
+      </div>
+      <button id="boss-overdrive" type="button" disabled>⚡ OVERDRIVE</button>
+      <button id="boss-retry" class="challenge" type="button" hidden>RETRY SHOWDOWN</button>
+    </dialog>
+    <dialog id="ride-modal" aria-labelledby="ride-title">
+      <header class="manga-panel ride-panel">
+        <img class="sticker panel-sticker" data-sticker-id="tag_hustle" alt="">
+        <div class="comic-speech"><span class="label" id="ride-rep"></span><h2 id="ride-title">LET IT RIDE</h2></div>
+      </header>
+      <div class="ride-coin" aria-hidden="true">◆</div>
+      <strong id="ride-pot"></strong>
+      <p id="ride-status" role="status"></p>
+      <small id="ride-attempts"></small>
+      <div class="draft-actions">
+        <button id="ride-bank" type="button">💰 BANK IT</button>
+        <button id="ride-flip" type="button">🎲 LET IT RIDE</button>
+      </div>
+    </dialog>
+    <div id="age-banner" role="status" hidden><span class="avatar" aria-hidden="true"><span>♛</span><img id="age-avatar" alt="" hidden></span><span id="age-message"></span></div>
+    <div id="event-toast" role="status" aria-live="polite"></div>
+  </main>
+</body>
+</html>
