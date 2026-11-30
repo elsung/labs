@@ -11,6 +11,7 @@
   const skillRules = window.NEON_SKILLS;
   const { has, maxHp } = skillRules;
   const dilemmaRules = window.NEON_DILEMMAS;
+  const dripRules = window.NEON_DRIP;
   const SAVE_KEY = "neon_turf_199x_v8";
   const V7_SAVE = "neon_turf_199x_v6";
   const V5_SAVE = "neon_turf_199x_v5";
@@ -40,7 +41,7 @@
   const rideModal = $("ride-modal");
   const fallenModal = $("fallen-modal");
   const moveButtons = [...document.querySelectorAll("[data-move]")];
-  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
   const modes = [...document.querySelectorAll("[data-mode]")];
   const stars = [...$("heat-stars").children];
   const mobile = matchMedia("(max-width: 899px)");
@@ -115,6 +116,7 @@
       districtTime: 0, purchaseTime: 0, catClock: 0, overdriveHold: false, fullHypeTime: 0,
       encoreCrash: 0, layCooldown: 0, layRemaining: 0,
       loanUsed: false, loanDue: 0, loanDeadline: 0, ride: null, bossDraft: false,
+      drip: dripRules.restore(),
     };
   }
 
@@ -251,6 +253,9 @@
       result.finalBossDefeated = result.tierIndex === TIERS.length - 1 && saved.finalBossDefeated === true;
       if (Number.isFinite(saved.bossHp) && saved.bossHp > 0) result.bossHp = Math.min(activeTier.boss.hp * loadedRules.bossHp, saved.bossHp);
       if (result.finalBossDefeated) result.venueProgress.fill(1);
+      result.drip = dripRules.restore(saved.drip);
+      if (!saved.drip) dripRules.restoreTrophies(result);
+      dripRules.capture(result);
     } catch {
       // Storage can be unavailable or contain a damaged save.
     }
@@ -260,6 +265,7 @@
   const streetNow = () => pausedAt ?? Date.now();
 
   function save() {
+    dripRules.capture(state);
     try {
       const loanDeadline = state.loanDeadline && pausedAt !== undefined
         ? state.loanDeadline + Date.now() - pausedAt : state.loanDeadline;
@@ -515,6 +521,7 @@
   function earn(amount) {
     state.cash = Math.min(Number.MAX_VALUE, state.cash + amount);
     state.totalCash = Math.min(Number.MAX_VALUE, state.totalCash + amount);
+    state.drip.peakCash = Math.max(state.drip.peakCash, state.cash);
   }
 
   function emit(hook, type, detail) {
@@ -1084,6 +1091,7 @@
   function nextDynasty() {
     const takeover = state.finalBossDefeated;
     if (!takeover && state.dynastyPhase !== "fallen") return;
+    dripRules.capture(state);
     const next = initialState();
     Object.assign(next, {
       totalCash: state.totalCash,
@@ -1100,6 +1108,7 @@
       dynastyPhase: "choose",
       comboLog: state.comboLog,
       overdriveHold: state.overdriveHold,
+      drip: state.drip,
     });
     state = next;
     skills.reset();
@@ -1308,6 +1317,7 @@
 
   function updateHud() {
     updateStakes();
+    drip.updateBadge();
     const claimed = claimedCount();
     const turfPercent = Math.floor(state.venueProgress.reduce((sum, value) => sum + value, 0) / 5 * 100);
     const heat = state.heat >= 1 ? Math.floor(state.heat) : 0;
@@ -1518,6 +1528,12 @@
     tapValue: () => streetValue(18),
     onCutin: null, onBossChallenge: null, onMarketTick: null, onSfx: null,
   };
+  const drip = dripRules.init({
+    get state() { return state; },
+    get activeCombos() { return rules.activeCombos.length; },
+    get crewCount() { return crewRates.count; },
+    stakes: STAKES, crewStickers, upgradeStickers, formatNumber, save, syncPause,
+  });
   const streetEvents = {
     claim, collect, focus: rally, boss: challenge, raid: foilRaid, raidHit,
     push: index => dilemmas.push(index),

@@ -106,5 +106,5 @@
     return { update, reset: () => select(false) };
   }
 
-  window.NEON_SKILLS = { has, maxHp, restore, init };
+  window.NEON_SKILLS = { branches, has, maxHp, restore, init };
 })();

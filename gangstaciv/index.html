@@ -18,6 +18,7 @@
   <script src="market.js" defer></script>
   <script src="anime_fx.js" defer></script>
   <script src="chaos.js" defer></script>
+  <script src="drip.js" defer></script>
   <script src="game.js" defer></script>
 </head>
 <body>
@@ -35,7 +36,9 @@
         <div class="hud">
           <div class="brand">
             <span class="hud-portraits">
-              <span class="avatar" aria-label="Dynasty leader" role="img"><span aria-hidden="true">♛</span><img id="overlord-avatar" alt="" hidden></span>
+              <button class="avatar" id="drip-toggle" type="button" aria-label="Overlord Drip Profile" aria-haspopup="dialog" aria-controls="drip-modal">
+                <span aria-hidden="true">♛</span><img id="overlord-avatar" alt="" hidden><span class="drip-tag" aria-hidden="true">👑 DRIP</span>
+              </button>
               <img id="chibi-mood" class="sticker" data-sticker-id="mood_smirk" alt="Chibi mood: confident">
             </span>
             <div><strong class="hud-title">Gangsta<span>Civ</span></strong><span class="hud-subtitle">STONE AGE TO GALACTIC SYNDICATE</span><span id="tier-badge">STONE AGE · PEBBLE MOB</span></div>
@@ -159,6 +162,47 @@
       </div>
     </section>
 
+    <dialog id="drip-modal" aria-labelledby="drip-title">
+      <header class="drip-header">
+        <h2 id="drip-title">Overlord Drip Profile</h2>
+        <form method="dialog"><button type="submit" aria-label="Close Drip Profile" autofocus>×</button></form>
+      </header>
+      <div class="drip-tabs" role="tablist" aria-label="Drip Profile">
+        <button id="drip-flex-tab" type="button" role="tab" aria-controls="drip-flex" aria-selected="true">🎨 FLEX POSTER</button>
+        <button id="drip-stash-tab" type="button" role="tab" aria-controls="drip-stash" aria-selected="false" tabindex="-1">🧳 STASH BOX</button>
+      </div>
+      <div class="drip-scroll">
+        <section id="drip-flex" role="tabpanel" aria-labelledby="drip-flex-tab">
+          <canvas id="drip-poster" width="540" height="675" tabindex="0" aria-label="Flex Poster. Tap anywhere to place the selected sticker, or press Enter to place it in the center."></canvas>
+          <div class="drip-controls">
+            <div class="drip-selectors">
+              <label>Backdrop<select id="drip-backdrop"></select></label>
+              <label>Aura<select id="drip-aura"></select></label>
+            </div>
+            <div class="drip-actions">
+              <button id="drip-rebomb" type="button">🎲 RE-BOMB</button>
+              <button id="drip-clear" type="button">🧹 CLEAR STICKERS</button>
+            </div>
+            <section class="drip-tray">
+              <h3>Stash Sticker Tray</h3>
+              <p>Slap a chip on the border, then tap the poster to place more.</p>
+              <div id="drip-stickers" role="group" aria-label="Unlocked stickers"></div>
+            </section>
+          </div>
+        </section>
+        <section id="drip-stash" role="tabpanel" aria-labelledby="drip-stash-tab" tabindex="0" hidden>
+          <div class="drip-progress">
+            <label for="drip-progress" id="drip-progress-label"></label>
+            <progress id="drip-progress" max="1" value="0"></progress>
+          </div>
+          <div id="drip-shelf"></div>
+        </section>
+      </div>
+      <footer id="drip-export-bar">
+        <button id="drip-export" type="button" disabled>📸 SAVE / SHARE PNG</button>
+      </footer>
+      <p id="drip-toast" role="status"></p>
+    </dialog>
     <dialog id="dilemma-modal" aria-labelledby="dilemma-title" aria-describedby="dilemma-copy">
       <header class="manga-panel dilemma-panel">
         <img id="dilemma-sticker" class="sticker panel-sticker" alt="">
