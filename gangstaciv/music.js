@@ -45,7 +45,7 @@
   let enabled = true;
   let mode = "streets";
   let era = 0;
-  let studio = false;
+  let studio = true;
   let studioLoading = false;
   let previousLead;
   let soundingFlip;
@@ -185,7 +185,7 @@
       }
     }
     if (source) source.playbackRate.setTargetAtTime(mode === "overdrive" ? 1.055 : 1, context.currentTime, .1);
-    output.gain.setTargetAtTime(enabled ? (studio && source ? .22 : mode === "streets" ? .27 : .30) : 0, context.currentTime, .025);
+    output.gain.setTargetAtTime(enabled ? (studio && source ? .32 : mode === "streets" ? .27 : .30) : 0, context.currentTime, .025);
     if (enabled && !source && !timer) {
       next = context.currentTime + .03;
       timer = setInterval(schedule, 34);

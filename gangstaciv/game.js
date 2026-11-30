@@ -110,7 +110,7 @@
       inventory: Object.fromEntries(CONTRABAND.map(item => [item.id, 0])),
       marketAvgPrices: Object.fromEntries(CONTRABAND.map(item => [item.id, 0])),
       stats: { taps: 0, recruits: 0, bossesDefeated: 0, overdrives: 0, claims: 0, bribes: 0, pickups: 0 },
-      settings: { crt: true, muted: false, music: true, studio: false },
+      settings: { crt: true, muted: false, music: true, studio: true, ostDefaultV11b: true },
       bossHp: null, finalBossDefeated: false,
       chaosCredits: 0, staticCredits: 0, chaosDeals: [], chaosLevels: {}, chaosDraft: [], rerolls: 0, comboLog: [],
       districtTime: 0, purchaseTime: 0, catClock: 0, overdriveHold: false, fullHypeTime: 0,
@@ -162,6 +162,10 @@
       }
       for (const key of Object.keys(result.settings)) {
         if (typeof saved.settings?.[key] === "boolean") result.settings[key] = saved.settings[key];
+      }
+      if (!saved.settings?.ostDefaultV11b) {
+        result.settings.studio = true;
+        result.settings.ostDefaultV11b = true;
       }
       if (Array.isArray(saved.ownedUpgrades)) {
         result.ownedUpgrades = UPGRADES.filter(item => saved.ownedUpgrades.includes(item.id)).map(item => item.id);
