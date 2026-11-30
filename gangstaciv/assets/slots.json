@@ -5,8 +5,7 @@
     {
       "id": "player_overlord",
       "paths": [
-        "assets/overlord.jpg",
-        "assets/portraits/player_overlord.jpg"
+        "assets/overlord.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -14,8 +13,7 @@
     {
       "id": "boss_t1_kenji",
       "paths": [
-        "assets/boss_1.jpg",
-        "assets/portraits/boss_t1_kenji.jpg"
+        "assets/boss_1.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -23,8 +21,7 @@
     {
       "id": "boss_t2_reiko",
       "paths": [
-        "assets/boss_2.jpg",
-        "assets/portraits/boss_t2_reiko.jpg"
+        "assets/boss_2.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -32,8 +29,7 @@
     {
       "id": "boss_t3_tadashi",
       "paths": [
-        "assets/boss_3.jpg",
-        "assets/portraits/boss_t3_tadashi.jpg"
+        "assets/boss_3.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -41,8 +37,7 @@
     {
       "id": "boss_t4_pompadour",
       "paths": [
-        "assets/boss_4.jpg",
-        "assets/portraits/boss_t4_pompadour.jpg"
+        "assets/boss_4.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -50,8 +45,7 @@
     {
       "id": "boss_t5_cassettex",
       "paths": [
-        "assets/boss_5.jpg",
-        "assets/portraits/boss_t5_cassettex.jpg"
+        "assets/boss_5.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -93,8 +87,7 @@
     {
       "id": "cutin_overdrive",
       "paths": [
-        "assets/card_1.jpg",
-        "assets/cutins/cutin_overdrive.jpg"
+        "assets/card_1.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -102,8 +95,7 @@
     {
       "id": "cutin_boss_challenge",
       "paths": [
-        "assets/card_2.jpg",
-        "assets/cutins/cutin_boss_challenge.jpg"
+        "assets/card_2.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -111,8 +103,7 @@
     {
       "id": "cutin_boss_victory",
       "paths": [
-        "assets/card_3.jpg",
-        "assets/cutins/cutin_boss_victory.jpg"
+        "assets/card_3.jpg"
       ],
       "present": true,
       "fallback": "procedural"
@@ -120,8 +111,7 @@
     {
       "id": "cutin_timeline_takeover",
       "paths": [
-        "assets/card_4.jpg",
-        "assets/cutins/cutin_timeline_takeover.jpg"
+        "assets/card_4.jpg"
       ],
       "present": true,
       "fallback": "procedural"
