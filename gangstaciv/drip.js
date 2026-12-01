@@ -3,6 +3,7 @@
 
   const { TIERS, DISTRICTS, CREW, CREW_NAMES, UPGRADES, CONTRABAND, CONTRABAND_NAMES, CHAOS_DEALS, INVENTIONS } = window.NEON_DATA;
   const assets = window.NEON_ASSETS;
+  const fusion = window.NEON_FUSION;
   const $ = id => document.getElementById(id);
   const paper = "#fff4dd";
   const ink = "#211332";
@@ -24,7 +25,7 @@
     ["neon", "HALFTONE NEON", (state, drip) => state.ownedUpgrades.length > 0 || drip.maxEra >= 1 || drip.earned.length > 0,
       "Own an upgrade, earn a sticker or reach Era 2"],
     ["gold", "GOLD FOIL", (state, drip) => state.ownedUpgrades.length >= 3 || drip.peakCash >= 5000, "Own 3 upgrades or peak at $5K"],
-    ["void", "VOID GLITCH", (state, drip) => state.comboLog.length > 0 || drip.maxEra >= 3, "Discover a Broken Combo or reach Era 4"],
+    ["void", "VOID GLITCH", (state, drip) => state.comboLog.length > 0 || drip.maxEra >= 6, "Discover a Broken Combo or reach Period 7"],
   ];
   const auras = [
     ["ink", "CLASSIC INK", () => true, ""],
@@ -32,11 +33,15 @@
     ["bling", "GOLD BLING", backdrops[2][2], backdrops[2][3]],
     ["cosmic", "COSMIC VOID", backdrops[3][2], backdrops[3][3]],
   ];
-  const titles = ["STONE AGE ROOKIE", "MEDIEVAL DRIP BARON", "199X BLOCK LEGEND", "CYBER-MOON MOGUL", "GALACTIC OVERLORD"];
-  const bossIds = TIERS.map(tier => tier.boss.id);
+  const titles = ["STONE AGE ROOKIE", "BRONZE SUN KINGPIN", "IRON ARENA LEGEND", "MEDIEVAL DRIP BARON",
+    "BRASS WORKS BOSS", "199X BLOCK LEGEND", "CYBER-MOON MOGUL", "GALACTIC OVERLORD"];
+  const bosses = TIERS.flatMap(tier => tier.bosses);
+  const bossIds = bosses.map(boss => boss.id);
+  const finisher = { id: "arcade_finisher", name: "Clash Finisher", art: "tag_bass", caption: true };
   const earnedIds = new Set([
-    ...CHAOS_DEALS, ...INVENTIONS, ...CREW, ...CONTRABAND, ...skills, ...TIERS.map(tier => tier.boss),
+    ...CHAOS_DEALS, ...INVENTIONS, ...CREW, ...CONTRABAND, ...skills, ...fusion.catalog, ...bosses, finisher,
   ].map(item => item.id));
+  const fusionIds = new Set(fusion.catalog.map(recipe => recipe.id));
   const stickerIds = new Set([...starter.map(item => item.id), ...earnedIds]);
   const borderSpots = [[65, 156], [468, 164], [59, 409], [476, 382], [66, 278], [480, 273], [109, 474], [428, 465]];
   const finite = value => Number.isFinite(value) && value >= 0 ? value : 0;
@@ -45,6 +50,7 @@
 
   function restore(saved) {
     const placements = Array.isArray(saved?.placements) ? saved.placements : [];
+    const seen = typeof saved?.seen === "string" ? saved.seen : "0/0/0";
     return {
       backdrop: hasOption(backdrops, saved?.backdrop) ? saved.backdrop : "era",
       aura: hasOption(auras, saved?.aura) ? saved.aura : "ink",
@@ -60,12 +66,12 @@
       peakCash: finite(saved?.peakCash),
       maxStakes: Math.min(3, Math.floor(finite(saved?.maxStakes))),
       maxEra: Math.min(TIERS.length - 1, Math.floor(finite(saved?.maxEra))),
-      seen: typeof saved?.seen === "string" ? saved.seen : "0/0/0",
+      seen: /^\d+\/\d+\/\d+$/.test(seen) ? seen + "/0" : seen,
     };
   }
 
   function restoreTrophies(state) {
-    state.drip.trophies = bossIds.slice(0, state.prestigeCount ? TIERS.length : state.tierIndex);
+    state.drip.trophies = TIERS.slice(0, state.prestigeCount ? TIERS.length : state.tierIndex).map(tier => tier.boss.id);
   }
 
   function capture(state) {
@@ -82,6 +88,7 @@
     for (const { id } of CREW) {
       if (state.crewCounts[id]) earned.add(id);
     }
+    for (const id of Object.keys(state.fusions)) earned.add(id);
     for (const { id } of CONTRABAND) {
       if (state.inventory[id]) earned.add(id);
     }
@@ -93,9 +100,13 @@
       ...starter,
       ...[...CHAOS_DEALS, ...INVENTIONS].map(deal => ({ ...deal, art: "tag_" + deal.tag.toLowerCase(), caption: true })),
       ...CREW.map((unit, i) => ({ id: unit.id, name: CREW_NAMES[era][i], art: crewArt[i], caption: true })),
+      ...fusion.catalog,
       ...CONTRABAND.map((item, i) => ({ id: item.id, name: CONTRABAND_NAMES[era][i], art: cargoArt[i], caption: true })),
       ...skills.map(skill => ({ ...skill, caption: true })),
-      ...TIERS.map(({ boss }, i) => ({ ...boss, art: boss.id, caption: true, trophy: i + 1 })),
+      finisher,
+      ...TIERS.flatMap((tier, i) => tier.bosses.map(boss => ({
+        ...boss, art: boss.art || "cutin_boss_victory", caption: true, trophy: i + 1,
+      }))),
     ];
   }
 
@@ -290,7 +301,13 @@
     ctx.shadowColor = "#130d25a6";
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 4;
-    if (sticker.trophy) {
+    if (sticker.parts) {
+      ctx.shadowColor = "transparent";
+      sticker.images.forEach((image, i) =>
+        drawSticker(ctx, { image }, (i - .5) * size * .48, -size * .08, i ? .19 : -.24, size * .74));
+      burst(ctx, 0, size * .26, size * .48, size * .20, 10, .81, "#ffe373", ink, 3);
+      text(ctx, "FUSED!!", 0, size * .26, size * .22, ink, { max: size * .8, italic: true });
+    } else if (sticker.trophy) {
       burst(ctx, 0, -3, size * .61, size * .6, 10, .89, paper, ink, 2);
       ctx.shadowColor = "transparent";
       ctx.save();
@@ -332,9 +349,14 @@
   function drawCollage(ctx, model) {
     const random = randomizer(model.drip.seed);
     const pool = [...model.stickers];
+    const hybrid = pool.find(sticker => sticker.parts);
     for (let i = pool.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    if (hybrid) {
+      pool.splice(pool.indexOf(hybrid), 1);
+      pool.unshift(hybrid);
     }
     const count = Math.min(borderSpots.length, Math.max(5, pool.length));
     for (let i = 0; i < count; i++) {
@@ -417,7 +439,7 @@
   }
 
   const artSlots = assets.art.then(manifest => new Map(
-    ["portraits", "backdrops", "stickers"].flatMap(group => (manifest[group] || []).map(slot => [slot.id, slot]))
+    ["portraits", "backdrops", "cutins", "stickers"].flatMap(group => (manifest[group] || []).map(slot => [slot.id, slot]))
   ));
   const artCache = new Map();
   function loadArt(id, sticker = false) {
@@ -450,6 +472,7 @@
   }
 
   function thumbnail(item) {
+    if (item.parts) return fusion.badge(item);
     if (!item.trophy) return assets.sticker(item.art);
     const image = new Image();
     image.alt = "";
@@ -514,7 +537,8 @@
     function badgeKey() {
       const state = game.state;
       return [state.ownedUpgrades.length, state.comboLog.length,
-        Math.max(state.tierIndex, state.drip.maxEra)].join("/");
+        Math.max(state.tierIndex, state.drip.maxEra),
+        state.drip.earned.filter(id => fusionIds.has(id)).length].join("/");
     }
 
     function updateBadge() {
@@ -561,11 +585,14 @@
       const cargo = catalog.flatMap(item => state.inventory[item.id] ?
         [{ ...item, count: state.inventory[item.id] }] : []);
       const combos = state.comboLog.map(name => ({ name, art: "tag_void" }));
+      const hybrids = catalog.filter(item => item.parts && state.drip.earned.includes(item.id))
+        .map(item => ({ ...item, count: state.fusions[item.id] }));
       $("drip-shelf").replaceChildren(
         shelfGroup("Bling Upgrades", upgrades, "Buy permanent upgrades to fill this shelf."),
         shelfGroup("Boss Trophies", trophies, "Defeat a boss to claim a trophy."),
         shelfGroup("Contraband Stash", cargo, "Your market inventory is empty."),
-        shelfGroup("Broken Combos", combos, "Discover a Broken Combo through Chaos Deals.")
+        shelfGroup("Broken Combos", combos, "Discover a Broken Combo through Chaos Deals."),
+        shelfGroup("Fused Super-Units", hybrids, "Forge a hybrid in the Crew drawer.")
       );
     }
 
@@ -641,8 +668,10 @@
       const request = ++opening;
       const [portrait, vista, ...stickers] = await Promise.all([
         loadArt(tier.overlord || "player_overlord"),
-        loadArt("bg_era_" + (state.tierIndex + 1)),
-        ...unlocked.map(item => loadArt(item.art, !item.trophy).then(image => ({ ...item, image }))),
+        loadArt(tier.backdrop),
+        ...unlocked.map(async item => item.parts
+          ? { ...item, images: await Promise.all(item.art.map(id => loadArt(id, true))) }
+          : { ...item, image: await loadArt(item.art, !item.trophy) }),
       ]);
       if (request !== opening || !modal.open) return;
       Object.assign(next, { portrait, vista, stickers, ready: true });

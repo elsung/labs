@@ -4,28 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#211536">
-  <meta name="description" content="Start with a caveman and a rock. Build a dynasty across five Ages of History.">
-  <title>GangstaCiv · v13</title>
+  <meta name="description" content="Start with a caveman and a rock. Build a dynasty across eight Historical Periods.">
+  <title>GangstaCiv · v16</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
-  <script src="data.js" defer></script>
-  <script src="assets.js" defer></script>
-  <script src="canvas_world.js" defer></script>
-  <script src="sfx.js" defer></script>
-  <script src="music.js" defer></script>
-  <script src="skills.js" defer></script>
-  <script src="market.js" defer></script>
-  <script src="anime_fx.js" defer></script>
-  <script src="chaos.js" defer></script>
-  <script src="drip.js" defer></script>
-  <script src="game.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=16">
+  <script src="data.js?v=16" defer></script>
+  <script src="tuning.js?v=16" defer></script>
+  <script src="assets.js?v=16" defer></script>
+  <script src="fusion.js?v=16" defer></script>
+  <script src="canvas_world.js?v=16" defer></script>
+  <script src="sfx.js?v=16" defer></script>
+  <script src="music.js?v=16" defer></script>
+  <script src="skills.js?v=16" defer></script>
+  <script src="market.js?v=16" defer></script>
+  <script src="anime_fx.js?v=16" defer></script>
+  <script src="chaos.js?v=16" defer></script>
+  <script src="drip.js?v=16" defer></script>
+  <script src="game.js?v=16" defer></script>
 </head>
 <body>
   <main class="cabinet crt-on" id="cabinet">
     <div class="arena-column">
       <section class="stage" id="stage" aria-label="Side-scrolling conquest arena">
         <div class="map-viewport">
-          <canvas id="world" width="720" height="500" tabindex="0" aria-label="Conquest avenue. Your crew pushes automatically. Use Left and Right to pan or Enter to call an Assist."></canvas>
+          <canvas id="world" width="720" height="500" tabindex="0" aria-label="Conquest avenue. Tap the street to jab. Your crew pushes automatically. Use Left and Right to pan or Enter to call an Assist."></canvas>
         </div>
         <div class="stakes-aura" aria-hidden="true"></div>
         <div class="hq-hit-flash" aria-hidden="true"></div>
@@ -42,11 +44,12 @@
             <progress id="hq-health" max="100" value="100" aria-labelledby="hq-label"></progress>
           </div>
           <div class="landmark-status">
-            <span id="tier-badge">AGE 1 · STONE AGE</span>
-            <strong id="landmark-name">CLUB UGH · 0/5</strong>
+            <span id="tier-badge">10,000 BC · STONE AGE</span>
+            <strong id="landmark-name">STAGE 1/10 · CLUB UGH</strong>
             <progress id="landmark-progress" max="1" value="0" aria-label="Current landmark progress"></progress>
           </div>
         </div>
+        <div id="boss-milestone">NEXT BOSS · LIEUTENANT · STAGE 3</div>
         <div id="threat-forecast" class="forecast" data-phase="build" aria-label="Threat Forecast">
           <strong id="forecast-line"></strong>
           <small id="forecast-stakes"></small>
@@ -88,6 +91,22 @@
       <div class="deck" id="command-drawer">
         <div class="drawer-heading"><h2 id="drawer-title">CREW</h2><button id="drawer-close" type="button" aria-label="Close command drawer">×</button></div>
         <div id="tab-crew" class="panel" role="tabpanel" aria-labelledby="crew-tab">
+          <details id="fusion-panel">
+            <summary><span>🧬 FUSE</span><strong id="fusion-ready" hidden>🧬 FUSE READY!</strong></summary>
+            <div class="fusion-body">
+              <h3>Legendary Recipes</h3>
+              <div id="fusion-featured"></div>
+              <h3>Mix &amp; Match</h3>
+              <div class="fusion-pickers">
+                <label>Unit A<select id="fusion-a"></select></label>
+                <label>Unit B<select id="fusion-b"></select></label>
+              </div>
+              <p id="fusion-preview"></p>
+              <button id="fusion-mix" type="button" disabled>🧬 FUSE PAIR</button>
+              <h3 id="fusion-roster-title" hidden>Fused Super-Units</h3>
+              <div id="fusion-roster"></div>
+            </div>
+          </details>
           <div class="deck-bar zine-deck-bar">
             <div class="sticker-heading"><img class="sticker" data-sticker-id="sticker_lowrider" alt=""><div><h2>Recruit crew</h2><p>Earn cash and claim turf together.</p></div></div>
             <div class="buy-modes" role="group" aria-label="Purchase quantity">
@@ -204,7 +223,7 @@
           <p class="dynasty-subtitle">STONE AGE TO GALACTIC SYNDICATE</p>
         </header>
         <div id="first-dynasty">
-          <p>Your crew brawls automatically. Call in assists, recruit with rival bounties, and conquer five Ages.</p>
+          <p>Your crew brawls automatically. Tap the street to jab, call in assists, and spend rival bounties on recruits.</p>
           <button id="start-dynasty" type="button" autofocus>▶ START ERA 1: STONE AGE</button>
         </div>
         <div id="dynasty-selection" hidden>
@@ -252,6 +271,8 @@
       <form method="dialog" class="boss-close"><button aria-label="Return to street">×</button></form>
       <div class="boss-splash">
         <canvas class="boss-art" id="boss-art" width="768" height="460" aria-hidden="true"></canvas>
+        <output id="boss-impact-word" aria-hidden="true" hidden></output>
+        <button id="boss-weak" type="button" hidden><strong>🎯 CRUSH!</strong><small></small></button>
         <img class="sticker boss-stamp" data-sticker-id="stamp_boss_warning" alt="">
       </div>
       <div class="boss-copy"><span class="label" id="boss-title"></span><h2 id="boss-name"></h2><p id="boss-quote"></p></div>
@@ -259,6 +280,11 @@
       <progress id="boss-health" aria-label="Rival boss health"></progress>
       <div class="boss-round boss-hq"><span>YOUR HQ HP</span><strong id="boss-hq-hp"></strong></div>
       <progress id="boss-hq-health" aria-label="Your HQ health"></progress>
+      <div class="boss-round boss-armor"><span id="boss-shield"></span><div class="clash-meter"><progress id="boss-clash-meter" max="100" aria-label="Clash meter"></progress><strong id="boss-meter"></strong></div></div>
+      <button id="boss-clash" type="button" hidden>
+        <strong>🔥 TAP TO CLASH! · C</strong><small id="clash-taps"></small>
+        <progress id="clash-clock" max="3" aria-label="Clash time remaining"></progress>
+      </button>
       <div class="boss-telegraph">
         <div class="boss-round"><strong id="boss-attack" role="status"></strong><span id="boss-clock" aria-hidden="true"></span></div>
         <progress id="boss-countdown" max="2.2" value="0" aria-label="Boss attack countdown"></progress>

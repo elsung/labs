@@ -30,8 +30,7 @@
     { wave: "sawtooth", octave: 0, cutoff: 2800, bass: "triangle", kick: 152, snare: 960, hat: 6100 },
   ];
   const chords = [[50,53,57], [48,52,55], [53,57,60], [48,52,55]];
-  const eraMusicDefaults = ["bgm_stone", "bgm_medieval", "bgm_streets", "bgm_lunar", "bgm_galactic"];
-  const studioTracks = window.NEON_DATA.TIERS.map((tier, idx) => tier.music || eraMusicDefaults[idx] || "bgm_streets");
+  const { TIERS } = window.NEON_DATA;
   const tracks = new Map();
   let context;
   let output;
@@ -46,6 +45,7 @@
   let mode = "streets";
   let turbo = false;
   const turboRate = 1.055;
+  let period = 0;
   let era = 0;
   let studio = true;
   let studioLoading = false;
@@ -170,7 +170,7 @@
       studioLoading = true;
       loadTracks();
     }
-    const buffer = enabled && studio ? tracks.get(mode === "boss" ? "bgm_boss" : studioTracks[era]) : undefined;
+    const buffer = enabled && studio ? tracks.get(mode === "boss" ? "bgm_boss" : TIERS[period].music) : undefined;
     if (buffer !== activeBuffer) {
       if (source) {
         source.stop();
@@ -248,10 +248,11 @@
   }
 
   function setMode(value, eraIndex, overdrive = value === "overdrive") {
-    if (value === mode && eraIndex === era && turbo === overdrive) return;
+    if (value === mode && eraIndex === period && turbo === overdrive) return;
     mode = value;
     turbo = overdrive;
-    era = eraIndex;
+    period = eraIndex;
+    era = TIERS[period].artEra;
     refresh();
   }
 

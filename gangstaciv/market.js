@@ -35,7 +35,7 @@
     const cash = amount => "$" + game.formatNumber(amount);
     const signed = percentage => (percentage > 0 ? "+" : "") + percentage + "%";
     const scale = () => TIERS[game.state.tierIndex].incomeMult * game.state.prestigeMult;
-    const localRate = index => MARKET_SPOTS[game.state.tierIndex][index] ?? 1;
+    const localRate = index => index % 2 === 0 ? MARKET_SPOTS[TIERS[game.state.tierIndex].artEra][index / 2] ?? 1 : 1;
     const available = () => game.state.venueProgress.flatMap((value, index) => value >= 1 ? [index] : []);
     const activeSpot = () => available().includes(game.state.marketSpot) ? game.state.marketSpot : available()[0];
     const priceOf = item => Math.max(1, Math.round(game.state.marketPrices[item.id] * scale() * localRate(activeSpot())));
@@ -64,7 +64,7 @@
       game.refresh();
     }
 
-    const spotButtons = MARKET_SPOTS[0].map((_, index) => {
+    const spotButtons = TIERS[0].venues.map((_, index) => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.spot = index;

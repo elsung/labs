@@ -92,7 +92,7 @@
   };
   const stickerSlots = new Map();
   const stickerFallbacks = new Map();
-  const art = manifest("assets/slots.json");
+  const art = manifest("assets/slots.json?v=16");
   const stickerPack = art.then(data => {
     for (const slot of data.stickers || []) stickerSlots.set(slot.id, slot);
   });
@@ -145,7 +145,7 @@
 
   window.NEON_ASSETS = {
     localPath, localPaths, loadImage, decode, stickerUrl, setSticker, sticker,
-    audio: manifest("assets/audio_manifest.json"),
+    audio: manifest("assets/audio_manifest.json?v=16"),
     art,
   };
 })();

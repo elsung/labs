@@ -12,7 +12,10 @@
   const movement = window.matchMedia("(prefers-reduced-motion: reduce)");
   const portraits = new Map();
   const eventCards = new Map();
-  const accents = ["#ff447a", "#9b6dff", "#29dcf5", "#ff9d35", "#b6ff00"];
+  const { TIERS } = window.NEON_DATA;
+  const accents = ["#ff447a", "#ffb643", "#f36f77", "#9b6dff", "#e2a064", "#29dcf5", "#ff9d35", "#b6ff00"];
+  const impactWord = document.getElementById("boss-impact-word");
+  let impactTimer;
   const canvasSize = [art.width, art.height];
   let hideTimer;
   let shake;
@@ -61,7 +64,7 @@
     polygon("#544170", [[104, 7], [141, 7], [160, 18], [160, 23], [140, 13]]);
 
     if (menace || heir) {
-      const accessory = ["#ffb65d", "#ec8fff", "#8bfaff", "#ff964e", "#e9ff82"][tierIndex];
+      const accessory = accents[tierIndex];
       const shapes = [
         [[0, 21], [22, 11], [35, 15], [25, 31], [5, 38]],
         [[11, 21], [24, 9], [41, 5], [34, 10], [22, 21], [22, 48], [10, 47]],
@@ -69,7 +72,12 @@
         [[15, 19], [31, 3], [77, 0], [119, 4], [100, 12], [45, 11]],
         [[21, 12], [28, 17], [35, 5], [43, 13], [53, 3], [62, 16], [69, 9], [66, 25], [24, 25]],
       ];
-      polygon(accessory, shapes[tierIndex]);
+      const extra = {
+        1: [[8, 29], [17, 12], [39, 9], [50, 21], [37, 36], [15, 41]],
+        2: [[16, 27], [19, 12], [35, 4], [63, 8], [32, 17], [28, 40], [16, 39]],
+        4: [[21, 23], [25, 3], [48, 3], [49, 19], [59, 20], [60, 27], [15, 29]],
+      };
+      polygon(accessory, extra[tierIndex] || shapes[TIERS[tierIndex].artEra]);
     }
     const slant = menace ? 3 : 0;
     polygon("#160e25", [[31, 32 - slant], [56, 33], [76, 44], [73, 51], [54, 52], [39, 45]]);
@@ -99,7 +107,7 @@
   function portrait(canvas, boss, tierIndex) {
     const context = canvas.getContext("2d");
     canvas.dataset.boss = boss.id;
-    const image = portraits.get(boss.id);
+    const image = portraits.get(boss.art);
     if (image) {
       paintImage(context, image, .3);
       return;
@@ -110,8 +118,17 @@
     context.scale(zoom, zoom);
     drawFace(context, accents[tierIndex], true, tierIndex);
     context.restore();
+    if (!boss.art) {
+      context.fillStyle = "#1c142c";
+      context.fillRect(0, canvas.height - 74, canvas.width, 74);
+      context.fillStyle = accents[tierIndex];
+      context.textAlign = "center";
+      context.font = "900 38px system-ui";
+      context.fillText("◆".repeat(boss.shield) + "   " + boss.name, canvas.width / 2, canvas.height - 24, canvas.width - 32);
+      return;
+    }
     artwork.then(() => {
-      const loaded = portraits.get(boss.id);
+      const loaded = portraits.get(boss.art);
       if (loaded && canvas.dataset.boss === boss.id) paintImage(context, loaded, .3);
     });
   }
@@ -161,7 +178,7 @@
     overlay.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
   }
 
-  function show({ id, boss, tierIndex, words: customWords }) {
+  function show({ id, boss, tierIndex, words: customWords, recipe }) {
     const isChallenge = id === "cutin_boss_challenge";
     const isVictory = id === "cutin_boss_victory";
     const words = {
@@ -171,19 +188,26 @@
       cutin_district_ready: "BLOCK LOCKED!!",
       cutin_super_move: customWords,
       cutin_combo: customWords,
+      cutin_fusion: "🧬 FUSED!!",
       cutin_boss_challenge: boss?.quote,
-      cutin_boss_victory: "SYNDICATE CRUSHED!!",
+      cutin_boss_victory: boss?.rank === 2 ? "SYNDICATE CRUSHED!!" : "BOSS KNOCKOUT!!",
       cutin_timeline_takeover: "TIMELINE TAKEOVER!!",
     };
     if (!words[id]) return;
     dismiss();
     const accent = boss ? accents[tierIndex] || accents[0] : id === "cutin_overdrive" ? "#00f5ff" : "#b6ff00";
-    overlay.style.setProperty("--cutin-accent", accent);
+    overlay.style.setProperty("--cutin-accent", recipe ? "#ffd86c" : accent);
+    overlay.querySelector(".fusion-badge")?.remove();
+    if (recipe) {
+      const badge = window.NEON_FUSION.badge(recipe);
+      badge.classList.add("fusion-cutin-badge");
+      lettering.before(badge);
+    }
     overlay.classList.toggle("cutin-hyper", id === "cutin_overdrive");
     overlay.classList.toggle("cutin-quote", isChallenge);
     overlay.classList.toggle("cutin-victory", isVictory);
     lettering.textContent = words[id];
-    const image = eventCards.get(id) || (isChallenge ? portraits.get(boss?.id) :
+    const image = eventCards.get(id) || (isChallenge ? portraits.get(boss?.art) :
       portraits.get(window.NEON_DATA.TIERS[tierIndex].overlord) || portraits.get("player_overlord"));
     if (image) paintImage(ctx, image);
     else drawFace(ctx, accent, isChallenge, tierIndex);
@@ -203,6 +227,23 @@
       { transform: "translate(-" + force + "px, 2px)" }, { transform: "translate(0)" },
     ], { duration: finisher ? 80 : 115 });
     if (finisher) impact(modal, "boss-impact", 70);
+  }
+
+  function bossImpact(words, kind) {
+    clearTimeout(impactTimer);
+    impactWord.hidden = false;
+    impactWord.textContent = words;
+    impactWord.dataset.kind = kind;
+    impactWord.getAnimations().forEach(animation => animation.cancel());
+    if (!movement.matches) {
+      impactWord.animate([
+        { transform: "translate(-50%, -50%) scale(.72) rotate(-9deg)" },
+        { transform: "translate(-50%, -50%) scale(1.07) rotate(-5deg)", offset: .23 },
+        { transform: "translate(-50%, -57%) scale(1) rotate(-5deg)", opacity: 1, offset: .76 },
+        { transform: "translate(-50%, -83%) rotate(-8deg)", opacity: 0 },
+      ], { duration: 720 });
+    }
+    impactTimer = setTimeout(() => { impactWord.hidden = true; }, 715);
   }
 
   function duelImpact(parry, phaseTwo = false) {
@@ -232,5 +273,5 @@
   }
 
   window.addEventListener("neon:cutin", event => show(event.detail));
-  window.NEON_ANIME_FX = { bossHit, hqHit, duelImpact, dismiss, portrait, heirPortrait };
+  window.NEON_ANIME_FX = { bossHit, bossImpact, hqHit, duelImpact, dismiss, portrait, heirPortrait };
 })();
