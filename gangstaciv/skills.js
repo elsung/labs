@@ -5,17 +5,17 @@
     { name: "Warlord", crest: "sticker_crown_skull", color: "warlord", nodes: [
       ["iron_knuckles", "Iron Knuckles", "+30% crew brawl power"],
       ["fortified_gates", "Fortified Gates", "+40 max HQ HP and +15 HP now"],
-      ["revenge_fury", "Revenge Fury", "2× Focus Rally and reclaim shockwave damage"],
+      ["revenge_fury", "Revenge Fury", "+25% Assist damage and capture surge"],
     ] },
     { name: "Mogul", crest: "tag_hustle", color: "mogul", nodes: [
       ["deep_pockets", "Deep Pockets", "+10 stash capacity"],
-      ["street_informant", "Street Informant", "Best buys, hot sells and −15 points of ambush risk"],
-      ["bail_bondsman", "Bail Bondsman", "Half-price bail and +30% trading profit"],
+      ["street_informant", "Street Informant", "Highlights the best district to buy or sell"],
+      ["bail_bondsman", "Street Broker", "+30% profit on market flips"],
     ] },
     { name: "Megalomaniac", crest: "tag_void", color: "megalomaniac", nodes: [
-      ["lucky_dice", "Lucky Dice", "+10 points to Let It Ride odds and 1 free reroll"],
+      ["lucky_dice", "Pocket Change", "Earn an extra $3 per landmark and $15 per boss (scales by Age)"],
       ["hype_reactor", "Hype Reactor", "+35% Hype gain and +15 HQ HP on Overdrive"],
-      ["syndicate_overlord", "Syndicate Overlord", "+1 Chaos slot and +25% payouts"],
+      ["syndicate_overlord", "Syndicate Overlord", "+25% street and crew payouts"],
     ] },
   ];
 
@@ -77,11 +77,10 @@
         column.append(button);
         button.addEventListener("click", () => {
           const state = game.state;
-          if (!state.unlocks.chaos || state.cloutPoints < 1 || has(state, id) || prerequisite && !has(state, prerequisite)) return;
+          if (state.cloutPoints < 1 || has(state, id) || prerequisite && !has(state, prerequisite)) return;
           state.cloutPoints--;
           state.skills.push(id);
           if (id === "fortified_gates") game.heal(15);
-          if (id === "lucky_dice") state.freeRerolls++;
           game.learned(name);
         });
         return { id, prerequisite, button, status };
@@ -90,7 +89,7 @@
 
     function update() {
       const state = game.state;
-      badge.hidden = !state.unlocks.chaos || !state.cloutPoints;
+      badge.hidden = !state.cloutPoints;
       game.setText(badge, state.cloutPoints + " CP");
       game.setText(balance, state.cloutPoints + " CP");
       if (get("skills-view").hidden) return;
@@ -103,7 +102,7 @@
       }
     }
 
-    return { update, reset: () => select(false) };
+    return { update, reset: () => select(true) };
   }
 
   window.NEON_SKILLS = { branches, has, maxHp, restore, init };

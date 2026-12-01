@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const { TIERS, DISTRICTS, CREW, CREW_NAMES, UPGRADES, CONTRABAND, CONTRABAND_NAMES, CHAOS_DEALS } = window.NEON_DATA;
+  const { TIERS, DISTRICTS, CREW, CREW_NAMES, UPGRADES, CONTRABAND, CONTRABAND_NAMES, CHAOS_DEALS, INVENTIONS } = window.NEON_DATA;
   const assets = window.NEON_ASSETS;
   const $ = id => document.getElementById(id);
   const paper = "#fff4dd";
@@ -35,7 +35,7 @@
   const titles = ["STONE AGE ROOKIE", "MEDIEVAL DRIP BARON", "199X BLOCK LEGEND", "CYBER-MOON MOGUL", "GALACTIC OVERLORD"];
   const bossIds = TIERS.map(tier => tier.boss.id);
   const earnedIds = new Set([
-    ...CHAOS_DEALS, ...CREW, ...CONTRABAND, ...skills, ...TIERS.map(tier => tier.boss),
+    ...CHAOS_DEALS, ...INVENTIONS, ...CREW, ...CONTRABAND, ...skills, ...TIERS.map(tier => tier.boss),
   ].map(item => item.id));
   const stickerIds = new Set([...starter.map(item => item.id), ...earnedIds]);
   const borderSpots = [[65, 156], [468, 164], [59, 409], [476, 382], [66, 278], [480, 273], [109, 474], [428, 465]];
@@ -74,13 +74,13 @@
     drip.maxStakes = Math.max(drip.maxStakes, state.stakesLevel);
     drip.maxEra = Math.max(drip.maxEra, state.prestigeCount ? TIERS.length - 1 : state.tierIndex);
     const bossId = TIERS[state.tierIndex].boss.id;
-    if ((state.ride || state.bossDraft || state.finalBossDefeated) && !drip.trophies.includes(bossId)) {
+    if ((state.readyForAge || state.finalBossDefeated) && !drip.trophies.includes(bossId)) {
       drip.trophies.push(bossId);
     }
     const earned = new Set(drip.earned);
     for (const id of [...state.chaosDeals, ...state.skills, ...drip.trophies]) earned.add(id);
     for (const { id } of CREW) {
-      if (state.crewCounts[id] || state.jailedCrew[id]) earned.add(id);
+      if (state.crewCounts[id]) earned.add(id);
     }
     for (const { id } of CONTRABAND) {
       if (state.inventory[id]) earned.add(id);
@@ -91,7 +91,7 @@
   function catalogFor(era, crewArt) {
     return [
       ...starter,
-      ...CHAOS_DEALS.map(deal => ({ ...deal, art: "tag_" + deal.tag.toLowerCase(), caption: true })),
+      ...[...CHAOS_DEALS, ...INVENTIONS].map(deal => ({ ...deal, art: "tag_" + deal.tag.toLowerCase(), caption: true })),
       ...CREW.map((unit, i) => ({ id: unit.id, name: CREW_NAMES[era][i], art: crewArt[i], caption: true })),
       ...CONTRABAND.map((item, i) => ({ id: item.id, name: CONTRABAND_NAMES[era][i], art: cargoArt[i], caption: true })),
       ...skills.map(skill => ({ ...skill, caption: true })),
@@ -377,7 +377,7 @@
     }
     shape(ctx, [[15, 529], [525, 512], [525, 659], [15, 659]], paper, ink, 5);
     text(ctx, model.era, 270, 542, 15, ink, { mono: true, max: 470 });
-    const stats = [["PEAK CASH", model.peak], ["CREW SIZE", model.crew], ["MAX STAKES", model.stakes], ["ACTIVE COMBOS", model.combos]];
+    const stats = [["PEAK CASH", model.peak], ["CREW SIZE", model.crew], ["MAX STAKES", model.stakes], ["INVENTIONS", model.combos]];
     stats.forEach(([label, value], i) => {
       const x = 24 + i * 124;
       ctx.fillStyle = i % 2 ? "#fbe3f3" : "#fff1b7";

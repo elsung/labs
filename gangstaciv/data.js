@@ -9,17 +9,51 @@
   const TIERS = [
     { name: "STONE AGE · PEBBLE MOB", mission: "RUN THEM PEBBLES!", venues: ["CLUB UGH", "FLINT BODEGA", "BONE CHOP SHOP", "MAMMOTH BARBER", "SHAMAN VAULT", "GRONK'S CAVE"], incomeMult: 1,
       overlord: "overlord_stone", music: "bgm_stone",
-      boss: { id: "boss_stone", name: "BIG CLUB GRONK", title: "Inventor of Protection Pebbles", hp: 220, quote: "PROTECTION PEBBLES WENT UP. INFLATION, UNGA BUNGA!" } },
+      boss: { id: "boss_stone", attack: "🦴 MEGA BONE SLAM!", name: "BIG CLUB GRONK", title: "Inventor of Protection Pebbles", hp: 220, quote: "PROTECTION PEBBLES WENT UP. INFLATION, UNGA BUNGA!" } },
     { name: "MEDIEVAL HOOD · CROWN & CHROME", mission: "PUT THY BOOTS ON THE BLOCK", venues: ["NEON TAVERN", "CHARIOT GARAGE", "DRIP BLACKSMITH", "JOUST ARENA", "KING'S VAULT", "BARON'S CASTLE"], incomeMult: 4,
       overlord: "overlord_medieval", music: "bgm_medieval",
-      boss: { id: "boss_medieval", name: "BARON VON DRIP", title: "Duke of Unpaid Tavern Tabs", hp: 650, quote: "THY CHARIOT IS DOUBLE-PARKED. I CHALLENGE THEE TO A TOW!" } },
+      boss: { id: "boss_medieval", attack: "⚔️ ROYAL TAX SMASH!", name: "BARON VON DRIP", title: "Duke of Unpaid Tavern Tabs", hp: 650, quote: "THY CHARIOT IS DOUBLE-PARKED. I CHALLENGE THEE TO A TOW!" } },
     { name: "199X NEON · BASS ON THE BLOCK", mission: "TURN THE BASS UP", venues: ["VIP NIGHTCLUB", "PACHINKO", "PIRATE FM", "CYBER LOUNGE", "DRIFT GARAGE", "RADIO HQ"], incomeMult: 16,
-      boss: { id: "boss_t2_reiko", name: "DJ SUBWOOFER REIKO", title: "Pirate-Radio Queen", hp: 1800, quote: "YOUR BLOCK GOT NO BASS. I CAN HEAR THE RENT DUE!" } },
+      boss: { id: "boss_t2_reiko", attack: "🔊 SUBWOOFER QUAKE!", name: "DJ SUBWOOFER REIKO", title: "Pirate-Radio Queen", hp: 1800, quote: "YOUR BLOCK GOT NO BASS. I CAN HEAR THE RENT DUE!" } },
     { name: "CYBER-MOON · LOW-G OUTLAWS", mission: "MAKE THE MOON PAY RENT", venues: ["CRATER CLUB", "ZERO-G CASINO", "MOON GARAGE", "ORBIT LOUNGE", "STAR VAULT", "RIVAL HQ"], incomeMult: 64,
-      boss: { id: "boss_t4_pompadour", name: "COMMODORE POMPADOUR", title: "Low-G Lunar Biker", hp: 5200, quote: "MY POMPADOUR GETS JUPITER. YOUR SIGNAL GETS EVICTED!" } },
+      boss: { id: "boss_t4_pompadour", attack: "☄️ ORBITAL HAIR BEAM!", name: "COMMODORE POMPADOUR", title: "Low-G Lunar Biker", hp: 5200, quote: "MY POMPADOUR GETS JUPITER. YOUR SIGNAL GETS EVICTED!" } },
     { name: "GALACTIC SYNDICATE · COSMIC OGs", mission: "PUT THE STARS ON PAYROLL", venues: ["NEBULA CLUB", "WORMHOLE CASINO", "HYPER GARAGE", "NOVA LOUNGE", "DYSON VAULT", "EMPEROR HQ"], incomeMult: 256,
-      boss: { id: "boss_t5_cassettex", name: "EMPEROR CASSETTE-X", title: "Asteroid Boombox Warlord", hp: 15000, quote: "I OWN SIDE A AND SIDE B. YOU CAN HAVE THE REWIND BUTTON!" } },
+      boss: { id: "boss_t5_cassettex", attack: "📼 SIDE-B ERASE!", name: "EMPEROR CASSETTE-X", title: "Asteroid Boombox Warlord", hp: 15000, quote: "I OWN SIDE A AND SIDE B. YOU CAN HAVE THE REWIND BUTTON!" } },
   ];
+
+  const LANDMARK_DURABILITY = [1, 1.25, 1.5, 1.75, 2];
+  const ENCOUNTER = {
+    build: 6, peak: 16, relief: 8, spacing: 1.5, liveCap: 4,
+    budgets: [4, 5, 6, 7, 8],
+    costs: { brawler: 1, tank: 2, bomber: 2, champion: 4 },
+    lineups: [
+      ["brawler", "brawler", "tank"],
+      ["brawler", "tank", "bomber"],
+      ["brawler", "tank", "bomber", "brawler"],
+      ["brawler", "champion", "tank"],
+      ["brawler", "champion", "bomber", "brawler"],
+    ],
+  };
+  const TEAM = {
+    recharge: 4.5, guardTime: 2.5, guardDamage: .25,
+    assists: ["Mammoth-Bone Drive-By", "Chrome Chariot Charge", "Pirate Radio Laser Barrage", "Low-G Meteor Slam", "Galactic Star-Beam"],
+    inventions: ["Caveman Fire", "Lowered Chariot", "Pirate Radio", "Low Gravity", "Side-B Rewind"],
+    perks: ["Fire scatters clustered rivals", "Assist breaks Tank shields", "Guard chains an electric stun", "Double launch distance and collision hits", "First Assist each wave echoes"],
+  };
+  const RIVAL_ARCHETYPES = {
+    brawler: { color: "#ff6980", hp: 2, speed: 125, scale: 1, lines: [
+      "GROG WANTS YOUR CAVE!", "DRAW THY BLADE!", "SQUARE UP!", "AIRLOCK BRAWL!", "CATCH THESE COMETS!",
+    ] },
+    tank: { color: "#a7a5ff", hp: 5, speed: 112, scale: 1.28, lines: [
+      "BONE SHIELD UP!", "SHIELD WALL!", "RIOT SHIELD UP!", "HULL PLATE UP!", "STAR SHIELD UP!",
+    ] },
+    bomber: { color: "#ff355f", hp: 3, speed: 97, scale: .97, lines: [
+      "FLINT BURST!", "CATAPULT CHARGE!", "BASS GRENADE!", "PLASMA BURST!", "RED SHIFT!",
+    ] },
+    champion: { color: "#ef51cc", hp: 18, speed: 91, scale: 1.6, lines: [
+      "BOW TO THE BONE CROWN!", "I HOLD THE CROWN!", "THE BLOCK STOPS HERE!", "KING OF THIS CRATER!", "MY STAR. MY RULES!",
+    ] },
+  };
 
   const STREET_LINES = [
     ["RUN THEM PEBBLES!", "THIS CAVE MINE NOW!", "MY MAMMOTH GOT HYDRAULICS!", "UGG GOT DRIP!", "NO TAX ON FIRE!"],
@@ -30,24 +64,24 @@
   ];
 
   const CREW = [
-    { id: "lookout_kid", era: 0, name: "Lookout Kid", desc: "Paid in slushies and secrets.", baseCost: 15, baseCps: 1, baseTurfRate: 0.12, icon: "▣" },
-    { id: "hover_lowrider", era: 0, name: "Hover-Lowrider", desc: "Hydraulics for a car with no wheels.", baseCost: 75, baseCps: 5, baseTurfRate: 0.48, icon: "▰" },
-    { id: "pager_hacker", era: 1, name: "Pager Hacker", desc: "Beep twice to reroute the cash.", baseCost: 300, baseCps: 19, baseTurfRate: 1.5, icon: "▥" },
-    { id: "mecha_bodega_cat", era: 1, name: "Mecha-Bodega Cat", desc: "Nine lives. Three laser sights.", baseCost: 1250, baseCps: 72, baseTurfRate: 4, icon: "◆" },
-    { id: "club_bouncer", era: 2, name: "Club Bouncer", desc: "Puts rivals on the wrong side of the velvet rope.", baseCost: 5500, baseCps: 280, baseTurfRate: 12, icon: "▤" },
-    { id: "orbital_bass_cannon", era: 3, name: "Orbital Bass Cannon", desc: "Feel the drop from low orbit.", baseCost: 24000, baseCps: 1100, baseTurfRate: 38, icon: "◉" },
-    { id: "galactic_raid_drone", era: 4, name: "Galactic Raid Drone", desc: "Patrols the block at lightspeed.", baseCost: 110000, baseCps: 4600, baseTurfRate: 120, icon: "✥" },
+    { id: "lookout_kid", era: 0, name: "Lookout Kid", desc: "Paid in slushies and secrets.", baseCost: 15, baseCps: .15, baseTurfRate: 0.12, icon: "▣" },
+    { id: "hover_lowrider", era: 0, name: "Hover-Lowrider", desc: "Hydraulics for a car with no wheels.", baseCost: 75, baseCps: .72, baseTurfRate: 0.48, icon: "▰" },
+    { id: "pager_hacker", era: 1, name: "Pager Hacker", desc: "Beep twice to reroute the cash.", baseCost: 300, baseCps: 2.2, baseTurfRate: 1.5, icon: "▥" },
+    { id: "mecha_bodega_cat", era: 1, name: "Mecha-Bodega Cat", desc: "Nine lives. Three laser sights.", baseCost: 1250, baseCps: 7.2, baseTurfRate: 4, icon: "◆" },
+    { id: "club_bouncer", era: 2, name: "Club Bouncer", desc: "Puts rivals on the wrong side of the velvet rope.", baseCost: 5500, baseCps: 21, baseTurfRate: 12, icon: "▤" },
+    { id: "orbital_bass_cannon", era: 3, name: "Orbital Bass Cannon", desc: "Feel the drop from low orbit.", baseCost: 24000, baseCps: 65, baseTurfRate: 38, icon: "◉" },
+    { id: "galactic_raid_drone", era: 4, name: "Galactic Raid Drone", desc: "Patrols the block at lightspeed.", baseCost: 110000, baseCps: 180, baseTurfRate: 120, icon: "✥" },
   ];
 
   const UPGRADES = [
-    { id: "chrome_gold_chain", name: "Chrome Gold Chain", desc: "Double claim, loot and blast payouts.", cost: 45, effect: "street", mult: 2, icon: "◇" },
-    { id: "turbo_hydraulic_kit", name: "Turbo Hydraulic Kit", desc: "Double crew and venue income.", cost: 180, effect: "income", mult: 2, icon: "⋈" },
-    { id: "dual_deck_mixtape", name: "Dual-Deck Mixtape", desc: "Charge hype 1.5× faster.", cost: 480, effect: "hype", mult: 1.5, icon: "▥" },
-    { id: "illegal_neon_underglow", name: "Illegal Neon Underglow", desc: "Double claim, loot and blast payouts.", cost: 1400, effect: "street", mult: 2, icon: "≋" },
-    { id: "laser_pompadour_comb", name: "Laser Pompadour Comb", desc: "Double Hype from street actions.", cost: 4200, effect: "hype", mult: 2, icon: "✧" },
-    { id: "satellite_pager_relay", name: "Satellite Pager Relay", desc: "Triple crew and venue income.", cost: 15000, effect: "income", mult: 3, icon: "⊕" },
-    { id: "anti_gravity_boombox", name: "Anti-Gravity Boombox", desc: "Triple claim, loot and blast payouts.", cost: 60000, effect: "street", mult: 3, icon: "▣" },
-    { id: "galactic_syndicate_crown", name: "Galactic Syndicate Crown", desc: "Quadruple crew and venue income.", cost: 250000, effect: "income", mult: 4, icon: "▤" },
+    { id: "chrome_gold_chain", name: "Chrome Gold Chain", desc: "+20% street payouts.", cost: 45, effect: "street", bonus: .2, icon: "◇" },
+    { id: "turbo_hydraulic_kit", name: "Turbo Hydraulic Kit", desc: "+25% crew and venue income.", cost: 180, effect: "income", bonus: .25, icon: "⋈" },
+    { id: "dual_deck_mixtape", name: "Dual-Deck Mixtape", desc: "+25% Hype gain.", cost: 480, effect: "hype", bonus: .25, icon: "▥" },
+    { id: "illegal_neon_underglow", name: "Illegal Neon Underglow", desc: "+20% street payouts.", cost: 1400, effect: "street", bonus: .2, icon: "≋" },
+    { id: "laser_pompadour_comb", name: "Laser Pompadour Comb", desc: "+25% Hype gain.", cost: 4200, effect: "hype", bonus: .25, icon: "✧" },
+    { id: "satellite_pager_relay", name: "Satellite Pager Relay", desc: "+25% crew and venue income.", cost: 15000, effect: "income", bonus: .25, icon: "⊕" },
+    { id: "anti_gravity_boombox", name: "Anti-Gravity Boombox", desc: "+20% street payouts.", cost: 60000, effect: "street", bonus: .2, icon: "▣" },
+    { id: "galactic_syndicate_crown", name: "Galactic Syndicate Crown", desc: "+25% crew and venue income.", cost: 250000, effect: "income", bonus: .25, icon: "▤" },
   ];
 
   const CONTRABAND = [
@@ -112,22 +146,22 @@
 
   const HEIRS = [
     { id: "grog", names: ["OG Grog the Loud", "Lil' Grunt Almighty", "MC Ooga Booga"], era: 0,
-      perk: "Speaker Stack and +25% Hype", quirk: "+15% Heat gain", deal: "speaker_stack", hype: 1.25, heat: 1.15 },
+      perk: "Bass Capacitor and +25% Hype", quirk: "Crew costs +5%", deal: "speaker_stack", hype: 1.25, cost: 1.05 },
     { id: "vex", names: ["Lady Vex the Flipper", "Dame Coinpurse", "Countess Cashout"], era: 1,
       perk: "$150 and +40% market profit", quirk: "Crew costs +10%", cash: 150, market: 1.4, cost: 1.1 },
     { id: "catnip", names: ["Sir Catnip IX", "Duke Purrjury", "Baron von Mittens"], era: 1,
-      perk: "2 Mecha-Cats and Cat Lobby", quirk: "Lookouts earn $0", deal: "cat_lobby", cats: 2, noLookoutIncome: true },
+      perk: "2 Mecha-Cats and Crew Amplifier", quirk: "Lookouts earn $0", deal: "cat_lobby", cats: 2, noLookoutIncome: true },
     { id: "turbo", names: ["Baroness Turbo", "Lady Burnout", "Velvet Vroom"], era: 3,
-      perk: "+35% Focus Rally capture speed", quirk: "Raids start at 2 Heat stars", focus: 1.35, raidHeat: 2 },
+      perk: "+35% Assist damage and capture surge", quirk: "Crew costs +8%", focus: 1.35, cost: 1.08 },
     { id: "chrome", names: ["DJ Chrome-Bone", "MC Side B", "Grandmaster Buffer"], era: 2,
-      perk: "+30% club income and 1 free reroll", quirk: "Bosses have +15% HP", club: 1.3, rerolls: 1, bossHp: 1.15 },
+      perk: "+30% club income", quirk: "Bosses have +15% HP", club: 1.3, bossHp: 1.15 },
     { id: "nova", names: ["Don Nebula", "Big Uncle Black Hole", "Princess Tax Eclipse"], era: 4,
-      perk: "Start with Gold-Plated Everything", quirk: "Lay Low takes 5s longer to recharge", deal: "gold_plated_everything", layCooldown: 5 },
+      perk: "Start with Chrome Cash Till", quirk: "Crew costs +10%", deal: "gold_plated_everything", cost: 1.10 },
   ];
 
   const DYNASTY_TECH = [
-    { id: "opening_hand", name: "Opening Hand", cost: 10, desc: "Start with a bonus Chaos draft." },
-    { id: "reroll", name: "+1 Reroll", cost: 15, desc: "One free reroll each dynasty." },
+    { id: "opening_hand", name: "Opening Hand", cost: 10, desc: "Start with 1 Clout Point." },
+    { id: "reroll", name: "Extra Clout", cost: 15, desc: "Start with 1 extra Clout Point." },
     { id: "starting_crew", name: "Starting Crew", cost: 20, desc: "Start with 3 Lookouts and a Lowrider." },
     { id: "faster_hype", name: "Faster Hype", cost: 25, desc: "Generate 25% more Hype." },
     { id: "legacy_gain", name: "+20% Legacy Gain", cost: 30, desc: "Earn 20% more REP from bosses and landmarks." },
@@ -163,10 +197,24 @@
     id, name, tag, icon, upside, downside, cardSlot: portraits[i % portraits.length],
   }));
 
+  const INVENTIONS = [
+    ["rocket_tags", "Rocket Tags", "BASS", "🚀", "+25% Assist damage and capture surge"],
+    ["bubble_wrap", "Battle Bubble Wrap", "HEAT", "🫧", "+7 HQ HP at each Relief"],
+    ["crew_amplifier", "Crew Amplifier", "SWARM", "📣", "+25% squad brawl power and faster capture"],
+    ["bass_capacitor", "Bass Capacitor", "BASS", "🔋", "+35% Hype gain"],
+    ["chrome_till", "Chrome Cash Till", "CHROME", "💵", "+20% crew and street payouts"],
+    ["bargain_blueprints", "Bargain Blueprints", "HUSTLE", "🛠", "Crew hires cost 20% less"],
+    ["trade_scanner", "Trade Scanner", "HUSTLE", "📡", "+12% market sale price"],
+    ["salvage_claw", "Salvage Claw", "VOID", "🦾", "Each cleared wave pays an extra bounty"],
+  ].map(([id, name, tag, icon, upside], i) => ({
+    id, name, tag, icon, upside, cardSlot: portraits[i % portraits.length],
+  }));
+
   const PASSIVE_HYPE_PER_SECOND = 56 / 18;
 
   window.NEON_DATA = {
-    PALETTE, TIERS, DISTRICTS, CREW, UPGRADES, CONTRABAND, PAGER_HEADLINES, CHAOS_DEALS, PASSIVE_HYPE_PER_SECOND,
+    PALETTE, TIERS, DISTRICTS, CREW, UPGRADES, CONTRABAND, PAGER_HEADLINES, CHAOS_DEALS, INVENTIONS, PASSIVE_HYPE_PER_SECOND,
     CREW_NAMES, CONTRABAND_NAMES, HEIRS, DYNASTY_TECH, STREET_LINES, MARKET_SPOTS, MARKET_DEMAND,
+    LANDMARK_DURABILITY, RIVAL_ARCHETYPES, ENCOUNTER, TEAM,
   };
 })();

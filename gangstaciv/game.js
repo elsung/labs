@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const { TIERS, DISTRICTS, CREW, UPGRADES, CONTRABAND, PAGER_HEADLINES, PASSIVE_HYPE_PER_SECOND, CREW_NAMES, HEIRS, DYNASTY_TECH, MARKET_DEMAND } = window.NEON_DATA;
+  const { TIERS, DISTRICTS, CREW, UPGRADES, CONTRABAND, ENCOUNTER, TEAM, PASSIVE_HYPE_PER_SECOND, CREW_NAMES, HEIRS, DYNASTY_TECH, MARKET_DEMAND } = window.NEON_DATA;
   const world = window.NEON_WORLD;
   const audio = window.NEON_SFX;
   const music = window.NEON_MUSIC;
@@ -10,40 +10,44 @@
   const chaosRules = window.NEON_CHAOS;
   const skillRules = window.NEON_SKILLS;
   const { has, maxHp } = skillRules;
-  const dilemmaRules = window.NEON_DILEMMAS;
   const dripRules = window.NEON_DRIP;
   const SAVE_KEY = "neon_turf_199x_v8";
   const V7_SAVE = "neon_turf_199x_v6";
   const V5_SAVE = "neon_turf_199x_v5";
   const V4_SAVE = "neon_turf_199x_v4";
-  const FEATURES = ["crew", "chaos", "overdrive", "market", "heat"];
   const dynastyScreen = document.getElementById("dynasty-screen");
   const V3_SAVE = "neon_turf_199x_v3";
   const PREVIOUS_SAVE = "neon_turf_199x_v2";
   const LEGACY_SAVE = "neon_turf_199x_v1";
   const COST_GROWTH = 1.16;
-  const MOVE_COOLDOWN_MS = 2400;
-  const STAKES = [
-    { label: "NORMAL", payout: 1, pressure: 1 },
-    { label: "SPICY", payout: 2, pressure: 1.35 },
-    { label: "WILD", payout: 4, pressure: 1.8 },
-    { label: "OVERKILL", payout: 8, pressure: 2.4 },
+  const PARRY_WINDOW = .65;
+  const PUNISH_WINDOW = 2.2;
+  const TELEGRAPH_SECONDS = 2.2;
+  const STAKES = ["NORMAL", "SPICY", "WILD", "OVERKILL"].map((label, level) => ({
+    label, payout: (100 + level * 35) / 100, pressure: (100 + level * 20) / 100,
+  }));
+  const RIVAL_NAMES = { brawler: "Brawler", tank: "Tank", bomber: "Bomber", champion: "Champion" };
+  const AGE_NAMES = ["Stone Age", "Medieval", "199X", "Moon", "Galactic"];
+  const PHASE_TWO_ATTACKS = [
+    "🦴 DOUBLE ROCK DROP!", "⚔️ CATAPULT TAX REFUND!", "🔊 FEEDBACK FRENZY!",
+    "☄️ POMPADOUR COMET!", "📼 SIDE-B REWIND BLAST!",
   ];
-  const COOL_OFF_SECONDS = 15;
+  const PHASE_TWO_TAUNTS = [
+    "BEHOLD MY OTHER ROCK!", "UNLEASH THE EMERGENCY MOAT!", "TURN THE BASS TO ELEVENTY!",
+    "MY HAIR HAS ITS OWN GRAVITY!", "WHO TOUCHED THE REWIND BUTTON?!",
+  ];
   const crewStickers = ["crew_lookout", "sticker_lowrider", "crew_hacker", "sticker_mecha_cat",
     "crew_bouncer", "crew_bass_cannon", "sticker_crown_skull"];
   const upgradeStickers = ["item_chains", "sticker_lowrider", "item_turbotape", "tag_chrome",
     "tag_heat", "crew_hacker", "tag_bass", "sticker_crown_skull"];
-  const moves = ["ORBITAL BASS DROP", "CREW SWARM", "CASH CANNON"];
   const $ = id => document.getElementById(id);
   const canvas = $("world");
   const bossModal = $("boss-modal");
-  const rideModal = $("ride-modal");
+  const nextAgeModal = $("next-age-modal");
+  const tempoBanners = [...document.querySelectorAll(".tempo-banner")];
   const fallenModal = $("fallen-modal");
-  const moveButtons = [...document.querySelectorAll("[data-move]")];
   const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
   const modes = [...document.querySelectorAll("[data-mode]")];
-  const stars = [...$("heat-stars").children];
   const mobile = matchMedia("(max-width: 899px)");
   const keys = new Set();
   const directions = new Set(["arrowleft", "arrowright", "a", "d"]);
@@ -54,11 +58,8 @@
   let round;
   let toastTimer;
   let rules;
-  let revealAt = 0;
-  let lastHeatBand = 0;
   let selectedTab = tabs[0];
   let ageTimer;
-  let crewHighlightTimer;
   let heir;
   let avatarRequest = 0;
 
@@ -66,23 +67,18 @@
   const pauseToggle = $("pause-toggle");
   let manualPause = false;
   let paused = false;
-  let pausedAt;
 
   function syncPause() {
     paused = manualPause || cabinet.classList.contains("drawer-open") || Boolean(cabinet.querySelector("dialog[open]"));
-    if (paused) pausedAt ??= Date.now();
-    else if (pausedAt !== undefined) {
-      if (state.loanDeadline) state.loanDeadline += Date.now() - pausedAt;
-      pausedAt = undefined;
-    }
     $("planning-badge").hidden = !paused;
     cabinet.classList.toggle("planning", paused);
     if (paused) keys.clear();
+    pauseToggle.setAttribute("aria-pressed", String(manualPause));
   }
 
   function togglePause() {
     manualPause = !manualPause;
-    pauseToggle.textContent = manualPause ? "▶ PLAY" : "⏸ PAUSE";
+    pauseToggle.textContent = manualPause ? "▶" : "⏸";
     pauseToggle.setAttribute("aria-label", manualPause ? "Resume street" : "Pause street");
     syncPause();
   }
@@ -92,18 +88,14 @@
   function initialState() {
     return {
       hqHp: 100, runClaims: 0, runLegacyRep: 0,
-      cloutPoints: 0, skills: [], firstClaims: Array(5).fill(false), contested: Array(5).fill(false),
-      pushDilemmas: Array(5).fill(false), dilemmaHistory: [], pendingDilemma: null,
-      stakesLevel: 0, stakesCooldown: 0,
-      feastTime: 0, jailbreakCooldown: 0, counterRaidCooldown: 0,
+      cloutPoints: 0, skills: [], firstClaims: Array(5).fill(false),
+      stakesLevel: 0, v13: true,
       cash: 0, totalCash: 0, clout: 0, tierIndex: 0,
-      venueProgress: Array(5).fill(0), heat: 0, hype: 0, overdriveRemaining: 0,
+      venueProgress: Array(5).fill(0), hype: 0, overdriveRemaining: 0,
       prestigeCount: 0, prestigeMult: 1,
-      unlocks: Object.fromEntries(FEATURES.map(feature => [feature, false])),
-      dynastyPhase: "first", expeditionStarted: false,
-      legacyRep: 0, tech: [], heir: null, heirChoices: [], freeRerolls: 0,
+      dynastyPhase: "first",
+      legacyRep: 0, tech: [], heir: null, heirChoices: [],
       crewCounts: Object.fromEntries(CREW.map(unit => [unit.id, 0])),
-      jailedCrew: Object.fromEntries(CREW.map(unit => [unit.id, 0])),
       ownedUpgrades: [],
       marketSpot: 0, marketDemand: Array(5).fill(MARKET_DEMAND),
       marketPrices: Object.fromEntries(CONTRABAND.map(item => [item.id, item.basePrice])),
@@ -111,11 +103,8 @@
       marketAvgPrices: Object.fromEntries(CONTRABAND.map(item => [item.id, 0])),
       stats: { taps: 0, recruits: 0, bossesDefeated: 0, overdrives: 0, claims: 0, bribes: 0, pickups: 0 },
       settings: { crt: true, muted: false, music: true, studio: true, ostDefaultV11b: true },
-      bossHp: null, finalBossDefeated: false,
-      chaosCredits: 0, staticCredits: 0, chaosDeals: [], chaosLevels: {}, chaosDraft: [], rerolls: 0, comboLog: [],
-      districtTime: 0, purchaseTime: 0, catClock: 0, overdriveHold: false, fullHypeTime: 0,
-      encoreCrash: 0, layCooldown: 0, layRemaining: 0,
-      loanUsed: false, loanDue: 0, loanDeadline: 0, ride: null, bossDraft: false,
+      bossHp: null, bossDuel: null, readyForAge: false, finalBossDefeated: false,
+      chaosCredits: 0, chaosDeals: [], chaosDraft: [], comboLog: [],
       drip: dripRules.restore(),
     };
   }
@@ -152,13 +141,17 @@
       for (const [key, value] of Object.entries(result)) {
         if (typeof value === "number" && Number.isFinite(saved[key]) && saved[key] >= 0) result[key] = saved[key];
       }
-      for (const key of ["crewCounts", "jailedCrew", "marketPrices", "inventory", "stats"]) {
+      for (const key of ["crewCounts", "marketPrices", "inventory", "stats"]) {
         for (const item of Object.keys(result[key])) {
           const number = saved[key]?.[item];
           if (!Number.isFinite(number) || number < 0) continue;
-          const capped = Math.min(number, key === "jailedCrew" ? 4800 - result.crewCounts[item] : key === "crewCounts" ? 4800 : Number.MAX_SAFE_INTEGER);
+          const capped = Math.min(number, key === "crewCounts" ? 4800 : Number.MAX_SAFE_INTEGER);
           result[key][item] = key === "marketPrices" ? capped : Math.floor(capped);
         }
+      }
+      for (const unit of CREW) {
+        const jailed = saved.jailedCrew?.[unit.id];
+        if (Number.isFinite(jailed) && jailed > 0) result.crewCounts[unit.id] = Math.min(4800, result.crewCounts[unit.id] + Math.floor(jailed));
       }
       for (const key of Object.keys(result.settings)) {
         if (typeof saved.settings?.[key] === "boolean") result.settings[key] = saved.settings[key];
@@ -186,16 +179,11 @@
         result.marketAvgPrices[id] = Number.isFinite(average) && average >= 0
           ? average : item.basePrice * activeTier.incomeMult * result.prestigeMult;
       }
-      for (const key of ["overdriveHold", "loanUsed", "bossDraft"]) result[key] = saved[key] === true;
       result.skills = skillRules.restore(saved.skills);
-      result.chaosDeals = chaosRules.dealIds(saved.chaosDeals);
-      result.chaosDeals = result.chaosDeals.slice(0, chaosRules.slots(result.chaosDeals, result));
-      result.chaosLevels = Object.fromEntries(result.chaosDeals.map(id => [id,
-        Math.max(1, Math.min(3, Math.floor(saved.chaosLevels?.[id]) || 1))]));
+      result.chaosDeals = chaosRules.restore(saved.chaosDeals);
       result.comboLog = Array.isArray(saved.comboLog) ? [...new Set(saved.comboLog.filter(name =>
         ["ENDLESS DROP", "FIVE-STAR DIVIDEND", "CAT SINGULARITY", "STATIC CROWN"].includes(name)))] : [];
-      result.chaosCredits = Math.floor(result.chaosCredits);
-      result.staticCredits = Math.min(result.chaosCredits, Math.floor(result.staticCredits));
+      result.chaosCredits = Math.min(10, Math.floor(result.chaosCredits));
       if (current === null && v4 === null) {
         const owned = result.venueProgress.filter(value => value === 1).length;
         result.chaosCredits = Math.max(result.chaosCredits, Math.floor(owned / 2));
@@ -203,39 +191,29 @@
         const total = result.venueProgress.reduce((sum, value) => sum + value, 0);
         result.venueProgress = result.venueProgress.map((_, i) => Math.max(0, Math.min(1, total - i)));
       }
-      result.chaosDraft = result.chaosCredits ? chaosRules.dealIds(saved.chaosDraft).slice(0, 3) : [];
-      if (result.chaosDraft.length < 2) result.chaosDraft = [];
-      result.bossDraft = result.bossDraft && result.chaosCredits > 0;
-      if (saved.ride && Number.isFinite(saved.ride.pot) && saved.ride.pot >= 0 &&
-        Number.isInteger(saved.ride.flips) && saved.ride.flips >= 0 && saved.ride.flips <= 3) {
-        result.ride = { pot: saved.ride.pot, flips: saved.ride.flips, lost: saved.ride.lost === true };
-        if (Number.isFinite(saved.ride.rep) && saved.ride.rep > 0) result.ride.rep = saved.ride.rep;
+      if (saved.v13 && result.chaosCredits) {
+        result.chaosDraft = chaosRules.restore(saved.chaosDraft).filter(id => !result.chaosDeals.includes(id)).slice(0, 2);
       }
       const owned = result.venueProgress.filter(value => value === 1).length;
-      result.contested = result.venueProgress.map((value, i) => value < 1 && saved.contested?.[i] === true);
-      result.firstClaims = result.venueProgress.map((value, i) => value === 1 || result.contested[i] || saved.firstClaims?.[i] === true);
-      result.stakesLevel = stakesUnlocked(result) ? Math.min(STAKES.length - 1, Math.floor(result.stakesLevel)) : 0;
-      result.stakesCooldown = stakesUnlocked(result) ? Math.min(COOL_OFF_SECONDS, result.stakesCooldown) : 0;
-      result.pushDilemmas = result.firstClaims.map((claimed, i) => claimed || saved.pushDilemmas?.[i] === true);
-      result.dilemmaHistory = Array.isArray(saved.dilemmaHistory) ? saved.dilemmaHistory.filter(id => dilemmaRules.restore({ kind: "street", id })) : [];
-      result.pendingDilemma = dilemmaRules.restore(saved.pendingDilemma);
+      result.readyForAge = owned === 5 && Boolean(saved.readyForAge || saved.ride || saved.bossDraft);
+      if (result.readyForAge && Number.isFinite(saved.ride?.pot) && saved.ride.pot > 0 && !saved.ride.lost) {
+        result.cash += saved.ride.pot;
+        result.totalCash += saved.ride.pot;
+      }
+      result.firstClaims = result.venueProgress.map((value, i) => value === 1 || saved.firstClaims?.[i] === true);
+      result.stakesLevel = Math.min(STAKES.length - 1, Math.floor(result.stakesLevel));
       result.marketDemand = result.marketDemand.map((value, i) => Number.isInteger(saved.marketDemand?.[i])
         ? Math.max(0, Math.min(MARKET_DEMAND, saved.marketDemand[i])) : value);
       result.cloutPoints = Math.floor(result.cloutPoints);
       if (latest === null && saved.cloutPoints === undefined) {
-        const bosses = result.tierIndex + Number(Boolean(result.ride || result.bossDraft || saved.finalBossDefeated));
+        const bosses = result.tierIndex + Number(Boolean(result.readyForAge || saved.finalBossDefeated));
         result.cloutPoints = result.tierIndex * 5 + owned + 2 * bosses;
       }
       const veteran = current === null || result.tierIndex > 0 || result.prestigeCount > 0;
-      const thresholds = [1, 2, 3, 3, Infinity];
-      FEATURES.forEach((feature, index) => {
-        result.unlocks[feature] = veteran || saved.unlocks?.[feature] === true || owned >= thresholds[index];
-      });
-      result.hqHp = Math.min(maxHp(result), Math.round(result.hqHp));
+      result.hqHp = Math.min(maxHp(result), result.hqHp);
       result.dynastyPhase = ["first", "choose", "playing", "fallen"].includes(saved.dynastyPhase) ? saved.dynastyPhase : "playing";
       if (result.dynastyPhase === "playing" && result.hqHp === 0) result.dynastyPhase = "fallen";
       if (!Number.isFinite(saved.runClaims) && result.dynastyPhase === "playing") result.runClaims = result.tierIndex * 5 + owned;
-      result.expeditionStarted = veteran || saved.expeditionStarted === true || owned > 0;
       result.tech = Array.isArray(saved.tech) ? DYNASTY_TECH.filter(tech => saved.tech.includes(tech.id)).map(tech => tech.id) : [];
       result.heir = readHeir(saved.heir);
       if (Array.isArray(saved.heirChoices)) {
@@ -243,22 +221,27 @@
         if (new Set(choices.map(choice => choice.id)).size === 3 && choices.length === 3) result.heirChoices = choices;
       }
 
-      result.freeRerolls = Math.min(3, Math.floor(result.freeRerolls));
       if (veteran && current === null) {
-        const completed = result.tierIndex + Number(Boolean(result.ride || result.bossDraft || saved.finalBossDefeated));
+        const completed = result.tierIndex + Number(Boolean(result.readyForAge || saved.finalBossDefeated));
         result.legacyRep = 75 * result.prestigeCount + 5 * completed * (completed + 1) / 2;
       }
-      if (!result.unlocks.heat) result.heat = 0;
       const loadedRules = runRules(result);
-      if (!result.bossDraft) chaosRules.prepare(result);
-      result.heat = Math.min(5, result.heat);
-      result.hype = Math.min(loadedRules.driveCharge * 3, result.hype);
+      chaosRules.prepare(result);
+      result.hype = Math.min(loadedRules.driveCharge, result.hype);
       result.overdriveRemaining = Math.min(loadedRules.driveSeconds, result.overdriveRemaining);
       result.finalBossDefeated = result.tierIndex === TIERS.length - 1 && saved.finalBossDefeated === true;
       if (Number.isFinite(saved.bossHp) && saved.bossHp > 0) result.bossHp = Math.min(activeTier.boss.hp * loadedRules.bossHp, saved.bossHp);
       if (result.finalBossDefeated) result.venueProgress.fill(1);
+      if (result.readyForAge || result.finalBossDefeated) result.bossHp = 0;
+      else if (result.dynastyPhase === "playing" && result.bossHp != null && saved.bossDuel) result.bossDuel = restoreDuel(saved.bossDuel);
       result.drip = dripRules.restore(saved.drip);
       if (!saved.drip) dripRules.restoreTrophies(result);
+      // Keep earned legacy sticker IDs when converting the equipped cards.
+      if (Array.isArray(saved.chaosDeals)) {
+        const earned = new Set(result.drip.earned);
+        for (const card of window.NEON_DATA.CHAOS_DEALS) if (saved.chaosDeals.includes(card.id)) earned.add(card.id);
+        result.drip.earned = [...earned];
+      }
       dripRules.capture(result);
     } catch {
       // Storage can be unavailable or contain a damaged save.
@@ -266,14 +249,10 @@
     return result;
   }
 
-  const streetNow = () => pausedAt ?? Date.now();
-
   function save() {
     dripRules.capture(state);
     try {
-      const loanDeadline = state.loanDeadline && pausedAt !== undefined
-        ? state.loanDeadline + Date.now() - pausedAt : state.loanDeadline;
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, loanDeadline }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
       return true;
     } catch {
       return false;
@@ -303,13 +282,11 @@
   }
 
   function recalculate() {
-    const before = rules;
     heir = HEIRS.find(candidate => candidate.id === state.heir?.id) || {};
     rules = runRules(state);
-    if (before && state.bossHp != null && before.bossHp !== rules.bossHp) state.bossHp *= rules.bossHp / before.bossHp;
     multipliers = { street: 1, income: 1, hype: 1 };
     for (const upgrade of UPGRADES) {
-      if (state.ownedUpgrades.includes(upgrade.id)) multipliers[upgrade.effect] *= upgrade.mult;
+      if (state.ownedUpgrades.includes(upgrade.id)) multipliers[upgrade.effect] += upgrade.bonus;
     }
     crewRates = { cash: 0, turf: 0, count: 0 };
     for (const unit of CREW) {
@@ -321,24 +298,20 @@
   }
 
   function crewPower(unit) {
-    const capture = unit.id === "mecha_bodega_cat" ? 1 + rules.catLobby :
-      unit.id === "lookout_kid" && rules.catLobby ? 0 : 1;
-    return unit.baseTurfRate * capture * (has(state, "iron_knuckles") ? 1.3 : 1);
+    return unit.baseTurfRate * (has(state, "iron_knuckles") ? 1.3 : 1);
   }
 
   function crewIncome(unit) {
-    if (unit.id === "lookout_kid" && heir.noLookoutIncome) return 0;
-    return unit.baseCps * (unit.id === "mecha_bodega_cat" ? rules.catIncome : 1);
+    return unit.id === "lookout_kid" && heir.noLookoutIncome ? 0 : unit.baseCps;
   }
 
   function runRules(run) {
     const traits = HEIRS.find(candidate => candidate.id === run.heir?.id) || {};
     const effects = chaosRules.effects(run);
     effects.hype *= (traits.hype ?? 1) * (run.tech.includes("faster_hype") ? 1.25 : 1);
-    effects.heatGain *= traits.heat ?? 1;
-    effects.bossHp *= traits.bossHp ?? 1;
+    effects.bossHp = traits.bossHp ?? 1;
+    effects.assist *= (traits.focus ?? 1) * (has(run, "revenge_fury") ? 1.25 : 1);
     effects.marketProfit = (traits.market ?? 1) * (has(run, "bail_bondsman") ? 1.3 : 1);
-    if (has(run, "lucky_dice")) effects.rideOdds += .1;
     if (has(run, "hype_reactor")) effects.hype *= 1.35;
     return effects;
   }
@@ -348,46 +321,32 @@
   }
 
   function incomeMultiplier() {
-    return chaosRules.computePayoutMult(state) * (has(state, "syndicate_overlord") ? 1.25 : 1) *
-      (state.overdriveRemaining > 0 ? rules.driveCash : 1) *
-      (state.encoreCrash > 0 ? .5 : 1) * (state.layRemaining > 0 ? .5 : 1);
+    return rules.payout * (has(state, "syndicate_overlord") ? 1.25 : 1) *
+      (state.overdriveRemaining > 0 ? rules.driveCash : 1);
   }
 
-  function stakes() { return STAKES[state.stakesLevel]; }
-  function stakesUnlocked(run) {
-    return run.tierIndex > 0 || run.prestigeCount > 0 || run.firstClaims[1];
-  }
-
-  function changeStakes(coolOff) {
-    if (paused || state.dynastyPhase !== "playing" || state.finalBossDefeated || state.pendingDilemma || !stakesUnlocked(state)) return;
-    if (coolOff) {
-      if (!state.stakesLevel) return;
-      state.stakesLevel--;
-      state.stakesCooldown = COOL_OFF_SECONDS;
-    } else {
-      if (state.stakesCooldown || state.stakesLevel === STAKES.length - 1) return;
-      state.stakesLevel++;
-    }
-    const { label, payout, pressure } = stakes();
-    toast((coolOff ? "COOLED OFF" : "🔥 STAKES RAISED") + " · ×" + payout + " " + label +
-      " · ×" + pressure + " RIVAL PRESSURE", coolOff ? "profit" : "danger");
-    sfx(coolOff ? "cashChime" : "pagerAlert");
+  function changeStakes(delta) {
+    if (paused || state.dynastyPhase !== "playing" || claimedCount() === 5 || world.encounter(state.stakesLevel).phase === "peak") return;
+    const next = state.stakesLevel + delta;
+    if (!STAKES[next]) return;
+    state.stakesLevel = next;
+    sfx(delta > 0 ? "pagerAlert" : "cashChime");
     save();
     updateHud();
   }
 
-  function streetValue(base) {
-    return Math.round(base * districtScale() * multipliers.street * incomeMultiplier()) * stakes().payout;
+  function streetValue(base, stakesLevel = 0) {
+    return Math.round(base * districtScale() * multipliers.street * incomeMultiplier() * STAKES[stakesLevel].payout);
   }
 
   function cashPerSecond() {
-    const clubBonus = (state.venueProgress[0] >= 1 ? 2 : 0) + state.crewCounts.club_bouncer * crewIncome(CREW[4]);
-    return (crewRates.cash + claimedCount() * 2 + clubBonus * ((heir.club ?? 1) - 1)) *
+    const clubBonus = (state.venueProgress[0] >= 1 ? .2 : 0) + state.crewCounts.club_bouncer * crewIncome(CREW[4]);
+    return (crewRates.cash + claimedCount() * .2 + clubBonus * ((heir.club ?? 1) - 1)) *
       districtScale() * multipliers.income * incomeMultiplier();
   }
 
   function repairCost() {
-    return 65 * districtScale();
+    return 30 * districtScale();
   }
 
   function healHQ(amount) {
@@ -401,85 +360,10 @@
     if (state.dynastyPhase !== "playing" || !state.hqHp || state.hqHp >= maxHp(state) || state.cash < cost) return;
     state.cash -= cost;
     healHQ(40);
-    toast("HQ REPAIRED · " + state.hqHp + "/" + maxHp(state) + " HP", "profit");
+    toast("HQ REPAIRED · " + Math.ceil(state.hqHp) + "/" + maxHp(state) + " HP", "profit");
     sfx("purchase");
     save();
     updateHud();
-  }
-
-  const jailedCount = () => Object.values(state.jailedCrew).reduce((total, count) => total + count, 0);
-
-  function arrestCrew(count) {
-    let jailed = 0;
-    for (const unit of CREW) {
-      const taken = Math.min(state.crewCounts[unit.id], count - jailed);
-      state.crewCounts[unit.id] -= taken;
-      state.jailedCrew[unit.id] += taken;
-      jailed += taken;
-      if (jailed === count) break;
-    }
-    if (jailed) recalculate();
-    return jailed;
-  }
-
-  function rescueCrew(count = jailedCount()) {
-    let freed = 0;
-    for (const { id } of CREW) {
-      const released = Math.min(state.jailedCrew[id], count - freed);
-      state.jailedCrew[id] -= released;
-      state.crewCounts[id] += released;
-      freed += released;
-      if (freed === count) break;
-    }
-    if (freed) recalculate();
-    return freed;
-  }
-
-  function bailCost() {
-    const total = CREW.reduce((cost, unit) => cost + state.jailedCrew[unit.id] * batchCost(unit, 0, 1), 0);
-    const reduced = Math.ceil(total * .35);
-    return has(state, "bail_bondsman") ? Math.ceil(reduced / 2) : reduced;
-  }
-
-  function setRescueOptions(open) {
-    $("rescue-options").hidden = !open;
-    $("crew-bail-toggle").setAttribute("aria-expanded", String(open));
-  }
-
-  function bailOut(jailbreak) {
-    if (!jailedCount() || state.dynastyPhase !== "playing") return;
-    if (jailbreak) {
-      if (state.jailbreakCooldown > 0) return;
-      if (Math.random() >= .6) {
-        state.jailbreakCooldown = 18;
-        toast("JAILBREAK BUSTED! · TRY AGAIN IN 18 STREET SECONDS", "danger", 4200);
-        save();
-        updateHud();
-        return;
-      }
-    } else {
-      const cost = bailCost();
-      if (state.cash < cost) return;
-      state.cash -= cost;
-    }
-    const freed = rescueCrew();
-    state.jailbreakCooldown = 0;
-    toast((jailbreak ? "JAILBREAK!" : "BAIL PAID!") + " · " + freed + " CREW BACK ON THE BLOCK", "profit");
-    sfx("cashChime");
-    save();
-    updateHud();
-  }
-
-  const lastClaimed = () => state.venueProgress.lastIndexOf(1);
-
-  function contestTurf() {
-    const index = lastClaimed();
-    if (index < 0 || state.finalBossDefeated || state.ride || state.bossDraft) return false;
-    state.venueProgress[index] = .4;
-    state.contested[index] = true;
-    state.counterRaidCooldown = 30;
-    world.popup(world.venues[index].x, -75, "CONTESTED!", "#ff719b", 23);
-    return true;
   }
 
   function awardLegacy(rep) {
@@ -498,14 +382,18 @@
     }
   }
 
-  function damageHQ(amount) {
+  function damageHQ(amount, cause) {
     if (state.dynastyPhase !== "playing") return;
     state.hqHp = Math.max(0, state.hqHp - amount);
-    world.hqImpact(amount);
-    anime.hqHit();
+    if (!bossModal.open) {
+      world.hqImpact(amount);
+      anime.hqHit();
+    }
     sfx("strike");
     if (state.hqHp === 0) {
-      state.pendingDilemma = null;
+      state.overdriveRemaining = 0;
+      state.bossDuel = round = null;
+      if (bossModal.open) bossModal.close();
       state.dynastyPhase = "fallen";
       awardLegacy(state.tierIndex + 1);
       keys.clear();
@@ -513,9 +401,14 @@
       clearTimeout(ageTimer);
       $("age-banner").hidden = true;
       showFallen();
+      if (cause) {
+        setText($("fallen-cause"), cause + " · −" + amount + " HQ HP");
+        $("fallen-cause").hidden = false;
+      }
     }
     save();
     updateHud();
+    return state.dynastyPhase === "fallen";
   }
 
   function bossMaxHp() {
@@ -553,277 +446,90 @@
     toastTimer = setTimeout(() => { notice.textContent = ""; }, duration);
   }
 
-  function page(headline) {
-    const track = $("pager-track");
-    for (const copy of track.children) copy.firstElementChild.textContent = headline ? "   ◆   " + headline : "";
-    track.getAnimations().forEach(animation => { animation.currentTime = 0; });
-  }
-
-
   function cutin(id, extra = {}) {
     emit("onCutin", "cutin", { id, tierIndex: state.tierIndex, ...extra });
   }
 
-  function raise(hype, heat, bankHype = false) {
-    const driveCharge = state.overdriveRemaining > 0 ? rules.feedback : 1;
-    if (state.unlocks.overdrive || bankHype) {
-      const gain = hype > 0 ? hype * multipliers.hype * rules.hype * (bankHype ? 1 : driveCharge) : hype;
-      state.hype = Math.max(0, Math.min(rules.driveCharge * 3, state.hype + gain));
-    }
-    if (state.unlocks.heat) state.heat = Math.min(5, state.heat + heat * rules.heatGain);
+  function raise(hype) {
+    if (state.overdriveRemaining > 0) return;
+    const gain = hype * multipliers.hype * rules.hype;
+    state.hype = Math.min(rules.driveCharge, state.hype + gain);
   }
 
-  function rally(venue) {
-    state.expeditionStarted = true;
+  function teamCommand(action) {
+    if (paused || state.dynastyPhase !== "playing" || !world.command(action, { rules, overdriveRemaining: state.overdriveRemaining }, streetEvents)) return;
     state.stats.taps++;
-    raise(2, .24);
-    sfx("rallyHorn");
-    toast("⚡ FOCUS RALLY · " + venue.name, "profit", 1350);
-    save();
+    const assist = action === "assist";
+    raise(assist ? 4 : 3);
+    sfx(assist ? "rallyHorn" : "comicPunch");
+    if (assist) toast(TEAM.assists[state.tierIndex].toUpperCase(), "comic", 1300);
+    updateHud();
   }
 
-  function claim(index) {
-    const revenge = state.contested[index];
-    const first = !state.firstClaims[index];
-    const amount = streetValue(46 + index * 8) * (revenge ? 2 : 1);
-    if (first) {
+  function claim(index, stakesLevel) {
+    const amount = streetValue(14 + index * 4 + (has(state, "lucky_dice") ? 3 : 0), stakesLevel);
+    if (!state.firstClaims[index]) {
       state.firstClaims[index] = true;
       state.cloutPoints++;
       state.stats.claims++;
       state.runClaims++;
       awardLegacy((state.tierIndex + 1) * (state.tech.includes("legacy_gain") ? 2.4 : 2));
+      if (index === 1 || index === 3) chaosRules.award(state);
     }
-    state.contested[index] = false;
     earn(amount);
-
-    world.claim(index, "+$" + formatNumber(amount), revenge ? (has(state, "revenge_fury") ? 2 : 1) : 0);
-    if (revenge) {
-      raise(40, 0, true);
-      state.counterRaidCooldown = 30;
-    }
+    world.claim(index, "+$" + formatNumber(amount));
+    raise(9);
     sfx("claim");
-    const owned = claimedCount();
-    const firstDraft = owned === 2 && !state.unlocks.chaos;
-    if (owned === 1 && !state.unlocks.crew) {
-      unlock("crew");
-      const tab = $("crew-tab");
-      tab.classList.add("just-unlocked");
-      clearTimeout(crewHighlightTimer);
-      crewHighlightTimer = setTimeout(() => tab.classList.remove("just-unlocked"), 10000);
-      toast("🔓 CREW UNLOCKED! Recruit fighters to swarm the street!", "profit", 4600);
-    }
-    if (firstDraft) {
-      unlock("chaos");
-      toast("🔓 CHAOS, SKILLS & 🔥 STAKES UNLOCKED!", "profit", 4600);
-    }
-    if (owned === 3 && !state.unlocks.overdrive) {
-      unlock("overdrive", "market");
-      toast("🔓 OVERDRIVE & BLACK MARKET UNLOCKED!", "profit", 4600);
-    }
-    raise(15, .58);
-    if (rules.fence) world.crate(world.venues[index].x - 14, cashPerSecond() * rules.fence);
-    if (first && (owned === 2 || owned === 4)) chaosRules.award(state);
-    if (firstDraft) {
-      setDrawer(false);
-      chaos.open();
-    }
-    if (revenge) toast("🔥 2× REVENGE BOUNTY · +$" + formatNumber(amount) + " · HYPE SURGE!", "profit", 4200);
-    if (owned === 5) {
-      if (!revenge) toast("FIGHT BOSS! · RIVAL CITADEL EXPOSED", "profit");
-      cutin("cutin_district_ready");
-    }
+    if (index === 4) cutin("cutin_district_ready");
     save();
     updateHud();
   }
 
   function collect(drop) {
-    const amount = drop.value == null ? streetValue(12) : drop.value * stakes().payout;
-    earn(amount);
+    earn(drop.value);
     state.stats.pickups++;
-    raise(5, 0);
-    world.popup(drop.x, drop.y - 12, "+$" + formatNumber(amount));
-    save();
-    sfx("cashChime");
-  }
-
-  function foilRaid(marker) {
-    const amount = (10 * cashPerSecond() + (rules.dirty ? state.cash * .1 : 0)) * stakes().payout;
-    earn(amount);
-    state.stats.bribes++;
-    world.popup(marker.x, marker.y - 40, "BRIBED!!", "#ffe888", 23, true);
-    world.popup(marker.x, marker.y - 14, "+$" + formatNumber(amount), "#d4ff9c", 20);
-    toast("RAID BLOCKED · LOOT +$" + formatNumber(amount), "profit");
     sfx("cashChime");
     save();
-  }
-
-  const counterRaidReady = () => state.tierIndex > 0 && state.heat >= 3 && !state.counterRaidCooldown && lastClaimed() >= 0;
-
-  function raidHit(marker) {
-    const amount = state.cash * rules.raidLoss;
-    state.cash -= amount;
-    world.popup(marker.x, marker.y - 12, "RAID −$" + formatNumber(amount), "#ffa0be");
-    const jailed = arrestCrew(state.heat >= 4 ? 2 : 1);
-    const flipped = counterRaidReady() && contestTurf();
-    const damage = Math.round(20 * stakes().pressure);
-    toast((flipped ? "RIVAL COUNTER-RAID · TURF FLIPPED" : "SHAKEDOWN") + " · −$" + formatNumber(amount) +
-      " · −" + damage + " HQ HP" + (jailed ? " · " + jailed + " CREW JAILED" : ""), "danger", 4200);
-    damageHQ(damage);
-  }
-
-  function detectCombos(celebrate = true) {
-    for (const combo of rules.activeCombos) {
-      if (state.comboLog.includes(combo.name)) continue;
-      state.comboLog.push(combo.name);
-      if (!celebrate) continue;
-      toast(combo.name + " UNLOCKED!", "profit", 4200);
-      cutin("cutin_combo", { words: combo.name + "!!" });
-    }
-  }
-
-  function prepareDraft(reroll = false) {
-    const tierIndex = state.bossDraft ? Math.min(TIERS.length - 1, state.tierIndex + 1) : state.tierIndex;
-    const draftState = { ...state, tierIndex };
-    chaosRules.prepare(draftState, reroll);
-    state.chaosDraft = draftState.chaosDraft;
-  }
-
-  function finishDraft() {
-    if (state.bossDraft) advanceDistrict();
-    prepareDraft();
-    save();
-    updateHud();
   }
 
   function chooseDeal(id, removed) {
-    const choice = chaosRules.pick(state, id, removed);
-    if (!choice) return false;
+    const card = chaosRules.pick(state, id, removed);
+    if (!card) return false;
     recalculate();
-    toast(choice.deal.name.toUpperCase() + " · LV" + choice.level, "profit");
-    detectCombos();
-    sfx("overdrive");
-    finishDraft();
-    return true;
-  }
-
-  function draftCost() {
-    if (state.freeRerolls > 0) return 0;
-    return cashPerSecond() * 10 * 2 ** Math.min(1023, state.rerolls);
-  }
-
-  function rerollDraft() {
-    const price = draftCost();
-    if (!state.chaosCredits || state.cash < price || !Number.isFinite(price)) return false;
-    if (state.freeRerolls > 0) state.freeRerolls--;
-    else {
-      state.cash -= price;
-      state.purchaseTime = 0;
-      state.rerolls++;
-    }
-    prepareDraft(true);
+    toast(card.name.toUpperCase() + " EQUIPPED", "profit");
+    sfx("purchase");
     save();
     updateHud();
-    return true;
-  }
-
-  function skipDraft() {
-    if (!state.chaosCredits) return false;
-    const bonus = 45 * cashPerSecond();
-    earn(bonus);
-    chaosRules.finish(state);
-    toast("DEAL SKIPPED · +$" + formatNumber(bonus), "profit");
-    finishDraft();
     return true;
   }
 
   function activateOverdrive() {
-    if (!state.unlocks.overdrive || state.hype < rules.driveCharge || state.overdriveRemaining > 0 || state.ride || state.bossDraft) return;
-    state.hype -= rules.driveCharge;
-    state.fullHypeTime = 0;
-    state.encoreCrash = 0;
+    if (state.dynastyPhase !== "playing" || paused && !round || state.hype < rules.driveCharge ||
+        state.overdriveRemaining > 0 || state.finalBossDefeated || state.readyForAge) return;
+    state.hype = 0;
     state.overdriveRemaining = rules.driveSeconds;
     state.stats.overdrives++;
     if (has(state, "hype_reactor")) healHQ(15);
-    if (rules.moon) {
-      if (state.unlocks.heat) state.heat = Math.min(5, state.heat + 1);
-      state.bossHp = Math.max(1e-6, (state.bossHp ?? bossMaxHp()) - bossMaxHp() * .08 * rules.moon);
-      for (const [index, progress] of state.venueProgress.entries()) {
-        if (progress >= 1) continue;
-        const canClaim = index === 0 || state.pushDilemmas[index];
-        state.venueProgress[index] = Math.min(canClaim ? 1 : .99, progress + .2 * rules.moon);
-        if (state.venueProgress[index] === 1) claim(index);
-      }
-      if (round && state.bossHp <= 1e-6) {
-        completeBoss();
-        return;
-      }
-    }
     sfx("overdrive");
-    cutin("cutin_overdrive", { duration: rules.driveSeconds });
+    cutin("cutin_overdrive");
+    if (round) {
+      bossCombo(24);
+      strikeBoss(.10);
+    } else world.hyper(streetEvents);
     syncMusic();
     save();
     updateHud();
   }
 
-  function layLow() {
-    if (!state.unlocks.heat || rules.dirty || state.layCooldown > 0 || state.heat <= 0) return;
-    state.heat = Math.max(0, state.heat - 2);
-    state.layCooldown = 20 + (heir.layCooldown ?? 0);
-    state.layRemaining = 10;
-    toast("LAYING LOW · HALF PAY FOR 10s");
-    save();
-    updateHud();
-  }
-
-  function useLoanShark() {
-    if (!state.unlocks.heat) return;
-    if (state.loanDeadline) {
-      if (streetNow() >= state.loanDeadline) {
-        expireLoan();
-        return;
-      }
-      if (state.cash < state.loanDue) return;
-      state.cash -= state.loanDue;
-      state.loanDue = state.loanDeadline = 0;
-      toast("LOAN REPAID", "profit");
-    } else {
-      if (state.loanUsed) return;
-      const income = cashPerSecond();
-      state.loanUsed = true;
-      state.loanDue = income * 200;
-      state.loanDeadline = streetNow() + 90000;
-      earn(income * 120);
-      toast("LOAN FUNDED · REPAY IN 90s", "profit");
-    }
-    sfx("cashChime");
-    save();
-    updateHud();
-  }
-
-  function expireLoan() {
-    if (!state.loanDeadline || streetNow() < state.loanDeadline) return;
-    const seized = Math.min(state.cash, state.loanDue * .5);
-    state.cash -= seized;
-    state.loanDue = state.loanDeadline = 0;
-    const index = Math.floor(Math.random() * state.chaosDeals.length);
-    const [lost] = state.chaosDeals.splice(index, 1);
-    if (lost) delete state.chaosLevels[lost];
-    recalculate();
-    toast("LOAN DEFAULT · −$" + formatNumber(seized) + (lost ? " · CHAOS DEAL SEIZED" : ""), "danger", 4200);
-    save();
-  }
-
   function batchCost(unit, owned, quantity) {
     if (!quantity) return 0;
-    const growth = rules.copy ? 1.22 : COST_GROWTH;
-    const catDiscount = unit.id === "mecha_bodega_cat" ? Math.max(.1, 1 - .5 * rules.catLobby) : 1;
-    return Math.max(1, Math.ceil(unit.baseCost * (heir.cost ?? 1) * rules.cost * rules.crewDiscount * catDiscount * growth ** owned *
-      Math.expm1(quantity * Math.log(growth)) / (growth - 1) - 1e-9));
+    return Math.max(1, Math.ceil(unit.baseCost * (heir.cost ?? 1) * rules.crewDiscount * COST_GROWTH ** owned *
+      Math.expm1(quantity * Math.log(COST_GROWTH)) / (COST_GROWTH - 1) - 1e-9));
   }
 
   function buyQuote(unit) {
-    const owned = state.crewCounts[unit.id] + state.jailedCrew[unit.id];
-    const cap = Math.floor((4800 - owned) / (1 + rules.copy));
+    const owned = state.crewCounts[unit.id];
+    const cap = 4800 - owned;
     if (buyMode !== "max") {
       const quantity = Math.min(cap, Number(buyMode));
       return { quantity, cost: batchCost(unit, owned, quantity) };
@@ -839,15 +545,13 @@
   }
 
   function purchase(unit) {
-    if (!state.unlocks.crew || unit.era > state.tierIndex) return;
+    if (unit.era > state.tierIndex) return;
     const { quantity, cost } = buyQuote(unit);
     if (!quantity || cost > state.cash) return;
     const firstRecruit = crewRates.count === 0;
-    const hired = quantity * (1 + rules.copy);
     state.cash -= cost;
-    state.purchaseTime = 0;
-    state.crewCounts[unit.id] += hired;
-    state.stats.recruits += hired;
+    state.crewCounts[unit.id] += quantity;
+    state.stats.recruits += quantity;
     recalculate();
     if (firstRecruit) cutin("cutin_crew_rising");
     sfx("purchase");
@@ -862,10 +566,9 @@
   }
 
   function upgrade(item) {
-    const cost = Math.ceil(item.cost * rules.cost);
-    if (!state.unlocks.chaos || !availableUpgrades().includes(item) || state.cash < cost) return;
+    const cost = item.cost;
+    if (!availableUpgrades().includes(item) || state.cash < cost) return;
     state.cash -= cost;
-    state.purchaseTime = 0;
     state.ownedUpgrades.push(item.id);
     recalculate();
     sfx("purchase");
@@ -874,17 +577,17 @@
   }
 
   function completeBoss() {
-    if (claimedCount() !== 5 || state.finalBossDefeated || state.ride || state.bossDraft) return false;
-    state.ride = { pot: cashPerSecond() * 60 * stakes().payout, flips: 0, lost: false, rep: bossRep() };
+    if (state.dynastyPhase !== "playing" || claimedCount() !== 5 || state.finalBossDefeated || state.readyForAge) return false;
     state.bossHp = 0;
     state.stats.bossesDefeated++;
     state.cloutPoints += 2;
-    awardLegacy(state.ride.rep);
+    awardLegacy((state.tierIndex + 1) * (state.tech.includes("legacy_gain") ? 6 : 5));
+    earn(streetValue(has(state, "lucky_dice") ? 80 : 65));
     state.clout += 100 * (state.tierIndex + 1);
-    round = null;
+    state.bossDuel = round = null;
+    state.readyForAge = true;
     if (bossModal.open) bossModal.close();
-    renderRide();
-    rideModal.showModal();
+    showNextAge();
     syncMusic();
     sfx("victory");
     cutin("cutin_boss_victory", { boss: tier().boss });
@@ -893,98 +596,46 @@
     return true;
   }
 
-  function bossRep() {
-    return (state.tierIndex + 1) * (state.tech.includes("legacy_gain") ? 6 : 5) * stakes().payout;
-  }
-
-  function renderRide() {
-    const { pot, flips, lost, rep = bossRep() } = state.ride;
-    setText($("ride-rep"), "+" + rep + " LEGACY REP");
-    const revealing = performance.now() < revealAt;
-    const maximum = flips === 3;
-    setText($("ride-pot"), revealing ? "· · ·" : "$" + formatNumber(pot));
-    setText($("ride-status"), revealing ? "THE COIN IS IN THE AIR…" : lost ? "BUST · JACKPOT LOST" :
-      flips ? "WIN · ×" + 3 ** flips + " JACKPOT" : "60 SECONDS OF STREET INCOME · ×" + stakes().payout + " STAKES");
-    setText($("ride-attempts"), flips + " / 3 FLIPS");
-    setText($("ride-bank"), lost ? "OPEN CHAOS DEAL" : "💰 BANK IT");
-    setText($("ride-flip"), "🎲 LET IT RIDE (" + Math.round(rules.rideOdds * 100) + "% → ×3!)");
-    $("ride-flip").disabled = revealing;
-    $("ride-flip").hidden = maximum || lost;
-    $("ride-bank").disabled = revealing;
-    rideModal.dataset.phase = revealing ? "flipping" : lost ? "lost" : flips ? "won" : "ready";
-  }
-
-  function flipRide() {
-    const ride = state.ride;
-    if (!ride || ride.flips >= 3 || ride.lost || performance.now() < revealAt) return;
-    ride.flips++;
-    ride.lost = Math.random() >= rules.rideOdds;
-    ride.pot = ride.lost ? 0 : Math.min(Number.MAX_VALUE, ride.pot * 3);
-    revealAt = performance.now() + 700;
-    save();
-    renderRide();
-    sfx("strike");
-    setTimeout(() => {
-      if (state.ride !== ride) return;
-      revealAt = 0;
-      renderRide();
-      sfx(ride.lost ? "pagerAlert" : "victory");
-    }, 720);
-  }
-
-  function bankRide() {
-    if (!state.ride || performance.now() < revealAt) return;
-    earn(state.ride.pot);
-    state.ride = null;
-    state.bossDraft = true;
-    state.chaosCredits++;
-    state.rerolls = 0;
-    state.chaosDraft = [];
-    prepareDraft();
-    save();
-    rideModal.close();
-    updateHud();
-    chaos.open();
+  function showNextAge() {
+    if (!state.readyForAge || cabinet.querySelector("dialog[open]")) return;
+    const next = TIERS[state.tierIndex + 1];
+    setText($("next-age-name"), next ? next.name : "ALL FIVE AGES CONQUERED");
+    setText($("advance-age"), next ? "🏛️ READY FOR NEXT AGE" : "♛ CLAIM THE TIMELINE");
+    nextAgeModal.showModal();
   }
 
   function advanceDistrict() {
+    if (!state.readyForAge || !nextAgeModal.open) return;
+    state.readyForAge = false;
+    nextAgeModal.close();
     anime.dismiss();
-    state.bossDraft = false;
     state.bossHp = null;
     if (state.tierIndex === TIERS.length - 1) {
       state.finalBossDefeated = true;
       toast("GALACTIC SYNDICATE CONQUERED", "profit", 3600);
+      save();
+      updateHud();
       return;
     }
     state.tierIndex++;
     state.venueProgress.fill(0);
     state.firstClaims.fill(false);
-    state.contested.fill(false);
-    state.pushDilemmas.fill(false);
     state.marketDemand.fill(MARKET_DEMAND);
     state.marketSpot = 0;
-    state.counterRaidCooldown = 0;
+    market.reset();
     state.hqHp = maxHp(state);
-    const heatUnlocked = !state.unlocks.heat;
-    unlock(...FEATURES);
     updateAvatar();
-    if (!rules.burn) state.heat = 0;
-    state.districtTime = 0;
-    state.loanUsed = false;
     world.reset(state.tierIndex, state.venueProgress);
     sfx("tierUp");
-    const message = "🏛️ AGE UP: " + tier().name.replace(": ", " ") +
-      (heatUnlocked ? "! HEAT, RAIDS & LOAN SHARK UNLOCKED!" : "!");
+    const message = "🏛️ AGE UP · " + AGE_NAMES[state.tierIndex] + " · " + TEAM.inventions[state.tierIndex];
     const banner = $("age-banner");
     clearTimeout(ageTimer);
-    banner.hidden = true;
-    const showAge = () => {
-      setText($("age-message"), message);
-      banner.hidden = false;
-      ageTimer = setTimeout(() => { banner.hidden = true; }, 4400);
-    };
-    if (chaos.modal.open) chaos.modal.addEventListener("close", showAge, { once: true });
-    else showAge();
+    setText($("age-message"), message);
+    banner.hidden = false;
+    ageTimer = setTimeout(() => { banner.hidden = true; }, 4400);
+    syncMusic();
+    save();
+    updateHud();
   }
 
   function readHeir(candidate) {
@@ -1046,29 +697,23 @@
     state.heir = choice;
     state.heirChoices = [];
     state.dynastyPhase = "playing";
-    state.expeditionStarted = true;
     recalculate();
     if (choosing) {
       state.cash = heir.cash ?? 0;
-      state.freeRerolls = (heir.rerolls ?? 0) + Number(state.tech.includes("reroll"));
       state.crewCounts.mecha_bodega_cat = heir.cats ?? 0;
-      if (heir.deal) {
-        state.chaosDeals.push(heir.deal);
-        state.chaosLevels[heir.deal] = 1;
-      }
+      state.chaosDeals = chaosRules.restore([heir.deal]);
       if (state.tech.includes("starting_crew")) {
         state.crewCounts.lookout_kid = 3;
         state.crewCounts.hover_lowrider = 1;
       }
-      if (state.tech.includes("opening_hand")) chaosRules.award(state);
+      state.cloutPoints += Number(state.tech.includes("opening_hand")) + Number(state.tech.includes("reroll"));
       recalculate();
     }
     dynastyScreen.close();
-    if (state.unlocks.market) market.reset();
+    market.reset();
     updateHud();
     save();
     if (keyboard) canvas.focus({ preventScroll: true });
-    if (choosing && state.tech.includes("opening_hand")) chaos.open();
   }
 
   async function updateAvatar() {
@@ -1105,18 +750,15 @@
       stats: state.stats,
       settings: state.settings,
       ownedUpgrades: state.ownedUpgrades,
-      unlocks: takeover ? { ...state.unlocks } : next.unlocks,
       chaosCredits: takeover ? state.chaosCredits : 0,
       legacyRep: state.legacyRep,
       tech: state.tech,
       dynastyPhase: "choose",
       comboLog: state.comboLog,
-      overdriveHold: state.overdriveHold,
       drip: state.drip,
     });
     state = next;
     skills.reset();
-    setRescueOptions(false);
     if (fallenModal.open) fallenModal.close();
     world.reset(0);
     recalculate();
@@ -1127,13 +769,13 @@
     sfx("tierUp");
     if (takeover) cutin("cutin_timeline_takeover", { prestigeCount: state.prestigeCount });
     updateAvatar();
-    syncUnlocks();
+    setDrawer(false);
     showDynasty();
     updateHud();
   }
 
   function challenge() {
-    if (cabinet.querySelector("dialog[open]") || state.bossDraft || claimedCount() !== 5) return;
+    if (state.dynastyPhase !== "playing" || cabinet.querySelector("dialog[open]") || state.readyForAge || claimedCount() !== 5) return;
     if (state.finalBossDefeated) {
       nextDynasty();
       return;
@@ -1143,90 +785,171 @@
     const challengedTier = state.tierIndex;
     const resolve = () => state === challengedState && state.tierIndex === challengedTier && completeBoss();
     if (emit("onBossChallenge", "boss-challenge", { boss, tierIndex: challengedTier, resolve }) === false) return;
-    if (state !== challengedState || state.tierIndex !== challengedTier || state.finalBossDefeated) return;
+    if (state !== challengedState || state.dynastyPhase !== "playing" || state.tierIndex !== challengedTier ||
+      state.readyForAge || state.finalBossDefeated) return;
     state.bossHp ??= bossMaxHp();
+    if (!state.bossDuel) healHQ(30);
     anime.portrait($("boss-art"), boss, challengedTier);
-    setText($("boss-title"), rules.bossSeconds + "-SECOND SHOWDOWN · " + boss.title.toUpperCase());
+    setText($("boss-title"), boss.title.toUpperCase());
     setText($("boss-name"), boss.name);
     setText($("boss-crew"), crewRates.count ? "CREW AUTO-FIRE · " + formatNumber(crewRates.count) : "SOLO SHOWDOWN");
-    setText($("boss-quote"), "“" + boss.quote + "”");
-    $("boss-health").max = bossMaxHp();
-    $("boss-countdown").max = rules.bossSeconds;
+    setText($("boss-quote"), "“" + (state.bossDuel?.phaseTwo ? PHASE_TWO_TAUNTS[state.tierIndex] : boss.quote) + "”");
     keys.clear();
+    round = state.bossDuel ??= restoreDuel({});
     bossModal.showModal();
-    startBossRound();
-    cutin("cutin_boss_challenge", { boss });
-  }
-
-  function startBossRound() {
-    const time = performance.now();
-    round = { deadline: time + rules.bossSeconds * 1000, last: time, ready: time, autoAt: time + 2300, weak: state.tierIndex % moves.length, boost: 0 };
-    $("boss-retry").hidden = true;
-    setText($("boss-status"), "Crew runs the fight. Tap the highlighted move to strike early.");
+    setText($("boss-status"), "Guard during the windup. Time it late to counter parry!");
+    renderBoss();
     syncMusic();
-    updateBoss(time);
+    cutin("cutin_boss_challenge", { boss });
+    save();
   }
 
-  function updateBoss(time) {
-    if (!round) return;
-    const until = Math.max(0, round.deadline - time);
-    const elapsed = (Math.min(round.deadline, time) - round.last) / 1000;
-    const active = until > 0;
-    if (elapsed > 0) {
-      const crewDamage = Math.min(.043, Math.log2(1 + crewRates.count) * .009 + crewRates.turf * .00025) *
-        (has(state, "iron_knuckles") ? 1.3 : 1);
-      state.bossHp = Math.max(0, state.bossHp - tier().boss.hp * crewDamage * elapsed * (round.last < round.boost ? 1.8 : 1));
-      round.last = Math.min(round.deadline, time);
-    }
-    if (state.bossHp <= 0) {
+  function restoreDuel(saved) {
+    const timer = (value, max, fallback = 0) => Number.isFinite(value) ? Math.max(0, Math.min(value, max)) : fallback;
+    return {
+      wait: timer(saved.wait, 5.5, 3.8), charge: timer(saved.charge, TELEGRAPH_SECONDS),
+      hyper: timer(saved.hyper ?? saved.moves?.[0], TEAM.recharge), punish: timer(saved.punish, PUNISH_WINDOW),
+      guarded: saved.guarded === true, patched: saved.patched === true || saved.patch > 0,
+      phaseTwo: saved.phaseTwo === true, hits: 0, chain: 0,
+    };
+  }
+
+  function renderBoss() {
+    const charging = round.charge > 0;
+    const parry = charging && round.charge <= PARRY_WINDOW && !round.guarded;
+    bossModal.dataset.charging = charging;
+    bossModal.dataset.phase = round.phaseTwo ? "2" : "1";
+    $("boss-health").max = bossMaxHp();
+    $("boss-health").value = state.bossHp;
+    setText($("boss-hp"), formatNumber(Math.ceil(state.bossHp)));
+    $("boss-hq-health").max = maxHp(state);
+    $("boss-hq-health").value = state.hqHp;
+    setText($("boss-hq-hp"), Math.ceil(state.hqHp) + "/" + maxHp(state));
+    const attack = round.phaseTwo ? "PHASE 2 · " + PHASE_TWO_ATTACKS[state.tierIndex] : tier().boss.attack;
+    setText($("boss-attack"), charging ? attack : round.punish > 0 ? "💥 HYPER PUNISH ×2!" :
+      round.phaseTwo ? "🔥 PHASE 2" : "WATCH FOR THE WINDUP");
+    setText($("boss-clock"), (charging ? round.charge : round.punish || round.wait).toFixed(1) + "s");
+    $("boss-countdown").value = round.charge;
+    const guard = $("boss-parry");
+    guard.disabled = !charging || round.guarded;
+    guard.dataset.parry = parry;
+    setText(guard.lastElementChild, round.guarded ? "GUARD SET" : parry ? "⚡ PARRY NOW!" : "75% BLOCK");
+    const hyper = $("boss-hyper");
+    hyper.disabled = round.hyper > 0;
+    setText(hyper.lastElementChild, round.hyper > 0 ? round.hyper.toFixed(1) + "s RECHARGE" :
+      round.punish > 0 ? "×2 DAMAGE" : "READY");
+    $("boss-patch").disabled = round.patched || state.hqHp >= maxHp(state);
+    setText($("boss-patch").lastElementChild, round.patched ? "USED" : "+35 HP · 1 USE");
+    const combo = $("boss-combo");
+    combo.hidden = !round.chain;
+    combo.classList.toggle("hyper", state.overdriveRemaining > 0);
+    setText(combo, round.hits + " HIT!!" + (state.overdriveRemaining > 0 ? " HYPER COMBO!!" : ""));
+  }
+
+  function endWindup() {
+    round.wait = (round.phaseTwo ? 4.8 : 5.4) + round.charge;
+    round.charge = 0;
+    round.guarded = false;
+  }
+
+  function bossCombo(hits) {
+    round.hits = (round.chain ? round.hits : 0) + hits;
+    round.chain = 5.3;
+  }
+
+  function checkBossPhase() {
+    if (round.phaseTwo || state.bossHp >= bossMaxHp() * .5) return;
+    round.phaseTwo = true;
+    setText($("boss-quote"), "“" + PHASE_TWO_TAUNTS[state.tierIndex] + "”");
+    setText($("boss-status"), "🔥 PHASE 2!");
+    cutin("cutin_super_move", { words: "PHASE 2!!" });
+  }
+
+  function updateBoss(dt) {
+    round.hyper = Math.max(0, round.hyper - dt);
+    round.punish = Math.max(0, round.punish - dt);
+    round.chain = Math.max(0, round.chain - dt);
+    const passive = .011 + Math.min(.004, Math.log1p(crewRates.count) * .0008);
+    const drive = state.overdriveRemaining > 0 ? 2 : 1;
+    state.bossHp = Math.max(0, state.bossHp - bossMaxHp() * passive * dt * drive);
+    if (!state.bossHp) {
       completeBoss();
       return;
     }
-    const ready = active && time >= round.ready;
-    $("boss-health").value = state.bossHp;
-    setText($("boss-hp"), formatNumber(Math.ceil(state.bossHp)));
-    setText($("boss-clock"), "TIME " + (until / 1000).toFixed(1) + "s");
-    $("boss-countdown").value = until / 1000;
-    setText($("boss-guard"), active ? (ready ? "GUARD OPEN" : "RECHARGE " + ((round.ready - time) / 1000).toFixed(1) + "s") : "ROUND OVER");
-    moveButtons.forEach((button, i) => {
-      button.disabled = !ready;
-      button.classList.toggle("recommended", active && round.weak === i);
-      button.setAttribute("aria-description", round.weak === i ? "Breaks the rival’s current guard" : "");
-    });
-    if (active || !$("boss-retry").hidden) return;
-    $("boss-retry").hidden = false;
-    setText($("boss-status"), "TIME’S UP · Damage saved for the rematch.");
-    syncMusic();
-    save();
+    checkBossPhase();
+    if (round.charge > 0) {
+      round.charge = Math.max(0, round.charge - dt);
+      if (!round.charge) {
+        const base = (round.phaseTwo ? 24 : 16) + 4 * Math.floor(state.tierIndex / 2);
+        const guarded = round.guarded;
+        const damage = base * (guarded ? TEAM.guardDamage : 1);
+        endWindup();
+        if (!guarded) round.chain = 0;
+        setText($("boss-status"), (guarded ? "🛡️ GUARD · 75% BLOCK" : "💥 BOSS HIT!") + " · −" + damage + " HQ HP");
+        anime.duelImpact(guarded, round.phaseTwo);
+        if (damageHQ(damage, round.phaseTwo ? PHASE_TWO_ATTACKS[state.tierIndex] : tier().boss.attack)) return;
+      }
+    } else {
+      round.wait = Math.max(0, round.wait - dt);
+      if (!round.wait) {
+        round.charge = TELEGRAPH_SECONDS;
+        sfx("pagerAlert");
+      }
+    }
+    renderBoss();
   }
 
-  function superMove(index, automatic = false) {
-    const time = performance.now();
-    if (!round || time >= round.deadline || time < round.ready) return;
-    updateBoss(time);
-    if (!round) return;
-    const matched = round.weak === index;
-    let damage = matched ? .365 - state.tierIndex * .008 : .245 - state.tierIndex * .015;
-    if (index === 0) {
-      round.boost = time + MOVE_COOLDOWN_MS;
-      if (state.overdriveRemaining > 0) damage += .05;
-    } else if (index === 1) {
-      damage += Math.min(.1, Math.log2(1 + crewRates.count) * .022);
-    } else {
-      const loaded = Math.min(state.cash, Math.round(35 * districtScale()));
-      state.cash -= loaded;
-      damage += .08 * loaded / Math.round(35 * districtScale());
+  function parryBoss() {
+    if (!round?.charge || round.guarded) return;
+    if (round.charge > PARRY_WINDOW) {
+      round.guarded = true;
+      setText($("boss-status"), "🛡️ GUARD SET · 75% BLOCK");
+      renderBoss();
+      save();
+      return;
     }
-    state.bossHp = Math.max(0, state.bossHp - tier().boss.hp * damage);
-    round.ready = time + MOVE_COOLDOWN_MS;
-    round.autoAt = round.ready + 800;
-    round.weak = (round.weak + 1 + state.tierIndex % 2) % moves.length;
-    setText($("boss-status"), matched ? "GUARD BREAK!!" : "DIRECT HIT!!");
+    endWindup();
+    round.punish = PUNISH_WINDOW;
+    bossCombo(12);
+    setText($("boss-status"), "⚡ COUNTER PARRY!! · 12% REFLECTED");
+    anime.duelImpact(true);
     sfx("strike");
-    anime.bossHit(state.bossHp <= 0);
-    if (state.bossHp > 0 && !automatic) cutin("cutin_super_move", { words: moves[index] + "!!" });
-    updateBoss(time);
+    strikeBoss(.12);
+  }
+
+  function strikeBoss(fraction) {
+    state.bossHp = Math.max(0, state.bossHp - bossMaxHp() * fraction);
+    if (!state.bossHp) completeBoss();
+    else {
+      checkBossPhase();
+      renderBoss();
+      save();
+    }
+  }
+
+  function superMove() {
+    if (!round || round.hyper > 0) return;
+    const punish = round.punish > 0;
+    const hyper = state.overdriveRemaining > 0;
+    const damage = (.083 + Math.min(.012, Math.log1p(crewRates.count) * .002)) * (punish ? 2 : 1) * (hyper ? 2 : 1);
+    round.hyper = TEAM.recharge;
+    bossCombo(punish ? 24 : 16);
+    const words = punish ? "HYPER PUNISH ×2!" : "TEAM HYPER!!";
+    setText($("boss-status"), "💥 " + words);
+    sfx("strike");
+    anime.bossHit(state.bossHp <= bossMaxHp() * damage);
+    cutin("cutin_super_move", { words });
+    strikeBoss(damage);
+  }
+
+  function patchBossHQ() {
+    if (!round || $("boss-patch").disabled) return;
+    round.patched = true;
+    setText($("boss-status"), "🩹 HQ PATCHED · +" + formatNumber(healHQ(35)) + " HP");
+    sfx("cashChime");
+    renderBoss();
     save();
+    updateHud();
   }
 
   function makeCard(item, action, list, sticker) {
@@ -1253,12 +976,14 @@
       $(button.getAttribute("aria-controls")).hidden = !selected || button.hidden;
     }
     syncPause();
-    if (restoreFocus) selectedTab.focus();
+    if (restoreFocus) {
+      selectedTab.focus();
+      updateHud();
+    }
   }
 
   function selectTab(tab, toggle = false) {
     if (tab.hidden) return;
-    tab.classList.remove("just-unlocked");
     const open = $("cabinet").classList.contains("drawer-open");
     const close = toggle && open && tab === selectedTab;
     selectedTab = tab;
@@ -1278,167 +1003,121 @@
     else tab.removeAttribute("aria-description");
   }
 
-  function syncUnlocks() {
-    for (const element of document.querySelectorAll("[data-feature]")) {
-      element.hidden = !state.unlocks[element.dataset.feature];
+  function updateEncounter() {
+    const wave = world.encounter(state.stakesLevel);
+    const { phase, index, remaining, lineup, budget, stakes } = wave;
+    const ready = claimedCount() === 5;
+    $("threat-forecast").dataset.phase = ready ? "complete" : phase;
+    const groups = [];
+    for (const role of lineup) {
+      if (groups.at(-1)?.role === role) groups.at(-1).count++;
+      else groups.push({ role, count: 1 });
     }
-    $("cabinet").dataset.unlocks = Number(state.unlocks.crew) + Number(state.unlocks.chaos) + Number(state.unlocks.overdrive);
-    $("skip-tutorial").hidden = FEATURES.every(feature => state.unlocks[feature]);
-    if (selectedTab.hidden) selectedTab = tabs[0];
-    setText($("drawer-title"), selectedTab.dataset.title);
-    setDrawer(false);
-  }
+    const order = groups.map(({ role, count }) => count === 1 ? RIVAL_NAMES[role] : count + " " + RIVAL_NAMES[role] + "s").join(" → ");
+    const seconds = Math.ceil(remaining) + "s";
+    const upcoming = RIVAL_NAMES[lineup[wave.arrived]];
+    let forecast;
+    if (state.finalBossDefeated) forecast = "🏆 ALL FIVE AGES CONQUERED";
+    else if (ready) forecast = "RIVAL HQ EXPOSED · BOSS READY";
+    else if (phase === "build") forecast = "NEXT WAVE · " + order + " in " + seconds;
+    else if (phase === "relief") forecast = "🎉 BREATHER — CLAIMING TURF & TIME TO UPGRADE! · " + seconds;
+    else {
+      const countdown = Math.max(1, Math.ceil(wave.nextIn)) + "s";
+      let pressure = "WAVE CLEARED";
+      if (upcoming) pressure = wave.live === ENCOUNTER.liveCap ? "NEXT · " + upcoming : upcoming + " in " + countdown;
+      else if (wave.live) pressure = wave.live + (wave.live === 1 ? " rival" : " rivals");
+      forecast = "💥 PEAK BRAWL · " + pressure + " · " + seconds;
+    }
+    setText($("forecast-line"), forecast);
+    const nextIndex = Math.min(4, phase === "build" ? index : index + 1);
+    const next = world.preview(nextIndex, state.stakesLevel);
+    const preview = phase === "build" ? "" : " · Next L" + state.stakesLevel + " · " + formatNumber(next.budget) +
+      " budget · +" + state.stakesLevel * 35 + "% rewards";
+    setText($("forecast-stakes"), ready ? "" : "Stakes L" + stakes + " · " + formatNumber(budget) +
+      " budget · +" + stakes * 35 + "% rewards" + preview);
 
-  function unlock(...features) {
-    features.forEach(feature => { state.unlocks[feature] = true; });
-    if (features.includes("market")) market.reset();
-    syncUnlocks();
-  }
+    const locked = paused || ready;
+    const stakesLocked = locked || phase === "peak";
+    $("stakes-toggle").disabled = stakesLocked || state.stakesLevel === STAKES.length - 1;
+    $("stakes-cool").hidden = !state.stakesLevel || ready;
+    $("stakes-cool").disabled = stakesLocked;
+    setText($("stakes-reading"), "L" + state.stakesLevel + " · +" + state.stakesLevel * 35 + "% reward / +" +
+      state.stakesLevel * 20 + "% budget");
+    $("stakes-toggle").title = phase === "peak" ? "Stakes are locked during the brawl" : "+35% rewards and +20% next-wave budget per level";
+    cabinet.dataset.stakes = state.stakesLevel;
 
-  const chibiMood = $("chibi-mood");
-  const moodLabels = { smirk: "confident", hyped: "hyped", worried: "worried", panic: "panicked (X_X)" };
-
-  function updateStakes() {
-    const button = $("stakes-toggle");
-    const cool = $("stakes-cool");
-    const { label, payout, pressure } = stakes();
-    const available = stakesUnlocked(state) && !state.finalBossDefeated;
-    const cooldown = Math.ceil(state.stakesCooldown);
-    button.hidden = !available;
-    cool.hidden = !available || !state.stakesLevel;
-    button.disabled = paused || cooldown > 0 || state.stakesLevel === STAKES.length - 1;
-    cool.disabled = paused;
-    cabinet.dataset.stakes = available ? state.stakesLevel : 0;
-    const status = "×" + payout + " " + label;
-    setText($("stakes-reading"), status + (cooldown ? " · " + cooldown + "s" : ""));
-    const next = STAKES[state.stakesLevel + 1];
-    const details = status + " · ×" + pressure + " rival pressure" +
-      (cooldown ? " · cooling off for " + cooldown + " street seconds" : "");
-    const action = next ? "Raise the Stakes to ×" + next.payout + " " + next.label : "Maximum Stakes";
-    button.title = details + " · " + action;
-    button.setAttribute("aria-label", button.title);
+    const recharge = world.cooldown;
+    for (const id of ["call-assist", "team-guard"]) $(id).disabled = locked || recharge > 0;
+    setText($("assist-reading"), recharge > 0 ? recharge.toFixed(1) + "s SHARED" : TEAM.assists[state.tierIndex]);
+    setText($("guard-reading"), recharge > 0 ? recharge.toFixed(1) + "s SHARED" : "75% BLOCK · 2.5s");
+    setText($("age-invention"), TEAM.inventions[state.tierIndex] + " · " + TEAM.perks[state.tierIndex]);
+    const hits = world.combo;
+    $("street-combo").hidden = hits < 2;
+    $("street-combo").classList.toggle("hyper", state.overdriveRemaining > 0);
+    setText($("street-combo"), hits + " HIT!!" + (state.overdriveRemaining > 0 ? " HYPER COMBO!!" : ""));
   }
 
   function updateHud() {
-    updateStakes();
     drip.updateBadge();
+    updateEncounter();
     const claimed = claimedCount();
-    const turfPercent = Math.floor(state.venueProgress.reduce((sum, value) => sum + value, 0) / 5 * 100);
-    const heat = state.heat >= 1 ? Math.floor(state.heat) : 0;
     const active = state.overdriveRemaining > 0;
     const ready = !active && state.hype >= rules.driveCharge;
-    const mood = world.raid ? "panic" : state.hqHp < 50 ? "worried" : active || ready ? "hyped" : "smirk";
-    const moodSticker = "mood_" + mood;
-    if (chibiMood.dataset.sticker !== moodSticker) {
-      window.NEON_ASSETS.setSticker(chibiMood, moodSticker);
-      chibiMood.alt = "Chibi mood: " + moodLabels[mood];
-    }
     const hype = (active ? state.overdriveRemaining / rules.driveSeconds : state.hype / rules.driveCharge) * 100;
     setText($("cash"), "$" + formatNumber(state.cash));
-    setText($("cps"), "$" + formatNumber(cashPerSecond()));
-    setText($("hq-reading"), state.hqHp + "/" + maxHp(state));
+    setText($("hq-reading"), Math.ceil(state.hqHp) + "/" + maxHp(state));
     $("hq-health").max = maxHp(state);
     $("hq-health").value = state.hqHp;
     $("hq-health").classList.toggle("critical", state.hqHp <= 28);
-    const clash = world.clash;
-    const contested = state.contested.indexOf(true);
-    $("contested-badge").hidden = contested < 0;
-    $("clash-reading").hidden = !clash || claimed === 5 || contested >= 0;
-    if (clash) {
-      setText($("clash-reading"), clash.squadPower + " ⚔ " + clash.rivalPower);
-      $("clash-reading").setAttribute("aria-label", "Squad push " + clash.squadPower + " versus rival garrison " + clash.rivalPower);
-      $("clash-reading").dataset.retreat = !clash.advancing;
-    }
-    setText($("crew-count"), formatNumber(1 + crewRates.count));
-    $("crew-count").setAttribute("aria-label", (1 + crewRates.count) + " active crew, " + jailedCount() + " jailed");
-    setText($("tier-badge"), tier().name);
+    setText($("tier-badge"), "AGE " + (state.tierIndex + 1) + " · " + AGE_NAMES[state.tierIndex].toUpperCase());
+    const index = state.venueProgress.findIndex(progress => progress < 1);
+    setText($("landmark-name"), tier().venues[index < 0 ? 5 : index] + " · " + claimed + "/5");
+    $("landmark-progress").value = index < 0 ? 1 : state.venueProgress[index];
     cabinet.style.setProperty("--era-accent", DISTRICTS[state.tierIndex].color);
-    setText($("district"), "ERA " + (state.tierIndex + 1) + " TURF");
-    setText($("turf-value"), turfPercent + "%");
-    $("turf-value").setAttribute("aria-label", turfPercent + "% turf");
-    $("heat-stars").setAttribute("aria-label", "Heat " + heat + " of 5");
-    stars.forEach((star, index) => star.classList.toggle("lit", index < heat));
-    setText($("mission-text"), state.finalBossDefeated ? "ALL FIVE AGES CONQUERED" : claimed === 5 ? "TURF LOCKED · BOSS READY" :
-      contested >= 0 ? tier().venues[contested] + " · 2× REVENGE BOUNTY" :
-      clash && !clash.advancing ? (state.hqHp < maxHp(state) && world.border < 215 ? "HQ UNDER SIEGE" : "RIVALS PUSHING BACK") :
-      world.focus ? "CREW ON THE PUSH · " + Math.ceil(world.focus.time) + "s" :
-      state.feastTime > 0 ? "FEAST MODE · " + Math.ceil(state.feastTime) + "s" :
-      !state.expeditionStarted ? "TAP " + tier().venues[0] + " · " + tier().mission :
-        claimed + "/5 LANDMARKS · " + tier().mission);
     $("hype-fill").style.width = Math.min(100, hype) + "%";
     setText($("hype-reading"), active ? rules.driveCash + "× CASH · " + Math.ceil(state.overdriveRemaining) + "s" :
-      ready ? "HYPE READY!" : "HYPE " + Math.floor(hype) + "%");
-    $("overdrive").classList.toggle("active", active);
-    $("overdrive").classList.toggle("ready", ready);
-    $("overdrive").disabled = $("boss-overdrive").disabled = !ready;
-    $("overdrive-hold").setAttribute("aria-pressed", state.overdriveHold);
-    $("lay-low").disabled = rules.dirty || state.layCooldown > 0 || state.heat <= 0;
-    setText($("lay-low"), rules.dirty ? "LAY LOW LOCKED" : state.layCooldown > 0 ?
-      "LAY LOW · " + Math.ceil(state.layCooldown) + "s" : "LAY LOW");
-    const remaining = state.loanDeadline ? Math.max(0, (state.loanDeadline - streetNow()) / 1000) : 0;
-    $("loan-clock").hidden = !state.loanDeadline;
-    $("loan-clock").value = remaining;
-    $("loan-action").disabled = state.loanDeadline ? state.cash < state.loanDue : state.loanUsed;
-    setText($("loan-action"), state.loanDeadline ? "REPAY $" + formatNumber(state.loanDue) :
-      state.loanUsed ? "LOAN USED" : "BORROW $" + formatNumber(cashPerSecond() * 120));
-    setText($("loan-note"), state.loanDeadline ? Math.ceil(remaining) + "s left before cash and a deal are seized." :
-      "Borrow 120s of income. Repay 200s within 90s.");
-    setText($("scale-badge"), DISTRICTS[state.tierIndex].scale);
-    for (const [index, node] of [...$("empire-nodes").children].entries()) {
-      const current = index === state.tierIndex;
-      node.classList.toggle("conquered", index < state.tierIndex || current && (state.ride || state.bossDraft || state.finalBossDefeated));
-      node.classList.toggle("current", current);
-      node.style.setProperty("--turf", (current ? turfPercent : 0) + "%");
-      if (current) node.setAttribute("aria-current", "step");
-      else node.removeAttribute("aria-current");
+      ready ? "HYPE READY" : "HYPE " + Math.floor(hype) + "%");
+    cabinet.classList.toggle("tempo-active", active);
+    for (const banner of tempoBanners) {
+      banner.hidden = !active;
+      if (active) {
+        banner.querySelector("progress").value = state.overdriveRemaining / rules.driveSeconds;
+        setText(banner.querySelector(".tempo-seconds"), state.overdriveRemaining.toFixed(1) + "s");
+      }
     }
-    $("boss-button").hidden = claimed !== 5 || !!state.ride || state.bossDraft;
-    $("draft-button").hidden = !state.unlocks.chaos || state.chaosCredits === 0 || state.finalBossDefeated;
-    $("boss-overdrive").hidden = !state.unlocks.overdrive;
+    for (const button of [$("overdrive"), $("boss-overdrive")]) {
+      button.classList.toggle("active", active);
+      button.classList.toggle("ready", ready);
+      button.disabled = !ready || state.readyForAge || state.finalBossDefeated;
+    }
+    $("boss-overdrive").hidden = !ready;
+    $("boss-button").hidden = claimed !== 5 || state.readyForAge;
+    $("draft-button").hidden = !state.chaosCredits || state.finalBossDefeated;
     document.querySelector(".arena-controls").hidden = state.dynastyPhase !== "playing";
     setText($("boss-action-title"), state.finalBossDefeated ? "♛ NEW DYNASTY" : "⚔️ FIGHT BOSS!");
-    setText($("boss-action-note"), state.finalBossDefeated ? "TIMELINE TAKEOVER · +0.5× EARNINGS" : rules.bossSeconds + "s SHOWDOWN");
-    $("draft-close").hidden = state.bossDraft;
-    setText($("stage-hint"), world.raid ? "TAP RAID MARKER · " + Math.ceil(world.raid.time) + "s TO BLOCK" :
-      world.focus ? "⚡ FOCUS RALLY · " + Math.ceil(world.focus.time) + "s" : world.cooldown > 0 ?
-        "RALLY RECHARGING · " + Math.ceil(world.cooldown) + "s" : "TAP THE AVENUE TO RALLY");
+
     const nextUnit = CREW.find(unit => unit.era > state.tierIndex);
     $("crew-unlock").hidden = !nextUnit;
     if (nextUnit) setText($("crew-unlock"), "Next unit unlocks in Era " + (nextUnit.era + 1));
-    const canHire = CREW.some(unit => unit.era <= state.tierIndex && state.crewCounts[unit.id] + state.jailedCrew[unit.id] <= 4799 - rules.copy &&
-      state.cash >= batchCost(unit, state.crewCounts[unit.id] + state.jailedCrew[unit.id], 1));
+    const canHire = CREW.some(unit => unit.era <= state.tierIndex && state.crewCounts[unit.id] < 4800 &&
+      state.cash >= batchCost(unit, state.crewCounts[unit.id], 1));
     const upgrades = availableUpgrades();
-    const canUpgrade = upgrades.some(item => state.cash >= Math.ceil(item.cost * rules.cost));
+    const canUpgrade = upgrades.some(item => state.cash >= item.cost);
     const damaged = state.dynastyPhase === "playing" && state.hqHp < maxHp(state);
     const canRepair = damaged && state.cash >= repairCost();
     const repair = $("hq-repair");
     repair.hidden = !damaged;
     repair.disabled = !canRepair;
     if (damaged) {
-      repair.setAttribute("aria-label", "Repair HQ · $" + formatNumber(repairCost()) + " · +" + Math.min(40, maxHp(state) - state.hqHp) + " HP");
+      repair.setAttribute("aria-label", "Repair HQ · $" + formatNumber(repairCost()) + " · +" + formatNumber(Math.min(40, maxHp(state) - state.hqHp)) + " HP");
       repair.title = repair.getAttribute("aria-label");
       setText($("hq-repair-price"), "$" + formatNumber(repairCost()));
     }
-    const jailed = jailedCount();
-    $("crew-rescue").hidden = !jailed;
-    if (jailed) {
-      setText($("crew-bail-toggle"), "🚓 BAIL OUT (" + jailed + ")");
-      setText($("jailed-roster"), CREW.flatMap((unit, index) => state.jailedCrew[unit.id] ?
-        [state.jailedCrew[unit.id] + " × " + CREW_NAMES[state.tierIndex][index]] : []).join(" · "));
-      setText($("crew-bail-pay"), "PAY BAIL · $" + formatNumber(bailCost()));
-      $("crew-bail-pay").disabled = state.cash < bailCost();
-      $("crew-jailbreak").disabled = state.jailbreakCooldown > 0;
-      setText($("crew-jailbreak"), state.jailbreakCooldown > 0 ?
-        "JAILBREAK · " + Math.ceil(state.jailbreakCooldown) + "s" : "FREE JAILBREAK · 60%");
-    } else if (!$("rescue-options").hidden) setRescueOptions(false);
     $("upgrade-unlock").hidden = upgrades.length > 0;
-
-    notifyTab($("crew-tab"), jailed > 0 || canHire, jailed ? jailed + " crew jailed" : "Crew hire affordable");
-    notifyTab($("market-tab"), market.eventLive, "Market event live");
+    notifyTab($("crew-tab"), canHire, "Crew hire affordable");
+    notifyTab($("market-tab"), market.eventLive, "Market price event");
     notifyTab($("chaos-tab"), state.chaosCredits > 0 || canUpgrade,
-      state.cloutPoints ? state.cloutPoints + " Clout Points to spend" :
-        state.chaosCredits > 0 ? "Chaos Deal draft ready" : "Permanent upgrade affordable");
-    if (state.cloutPoints && state.unlocks.chaos) $("chaos-tab").setAttribute("aria-description", state.cloutPoints + " Clout Points to spend");
+      state.cloutPoints ? state.cloutPoints + " Clout Points to spend" : "Combat Invention or upgrade available");
     skills.update();
     chaos.update();
     market.updateCards();
@@ -1465,7 +1144,7 @@
         const { button, price } = upgradeCards[index];
         button.hidden = !upgrades.includes(item);
         if (button.hidden) return;
-        const cost = Math.ceil(item.cost * rules.cost);
+        const cost = item.cost;
         button.disabled = state.cash < cost;
         setText(price, "UPGRADE · $" + formatNumber(cost));
       });
@@ -1473,7 +1152,7 @@
   }
 
   function syncMusic() {
-    music.setMode(bossModal.open && round && performance.now() < round.deadline ? "boss" : state.overdriveRemaining > 0 ? "overdrive" : "streets", state.tierIndex);
+    music.setMode(bossModal.open && round ? "boss" : "streets", state.tierIndex, state.overdriveRemaining > 0);
   }
 
   function applySettings() {
@@ -1492,7 +1171,6 @@
     if (!window.confirm("Reset all GangstaCiv progress and settings?")) return;
     state = initialState();
     skills.reset();
-    setRescueOptions(false);
     if (manualPause) togglePause();
     round = null;
     world.reset(0);
@@ -1518,7 +1196,7 @@
     clearTimeout(ageTimer);
     $("age-banner").hidden = true;
     $("settings-modal").close();
-    syncUnlocks();
+    setDrawer(false);
     updateAvatar();
     updateHud();
     showDynasty();
@@ -1534,43 +1212,36 @@
   };
   const drip = dripRules.init({
     get state() { return state; },
-    get activeCombos() { return rules.activeCombos.length; },
+    get activeCombos() { return state.chaosDeals.length; },
     get crewCount() { return crewRates.count; },
     stakes: STAKES, crewStickers, upgradeStickers, formatNumber, save, syncPause,
   });
   const streetEvents = {
-    claim, collect, focus: rally, boss: challenge, raid: foilRaid, raidHit,
-    push: index => dilemmas.push(index),
-    raidAlert: () => {
-      toast(counterRaidReady() ? "COUNTER-RAID · TAP THE MARKER TO SAVE YOUR TURF!" : "POLICE RAID · TAP THE MARKER TO BLOCK & LOOT");
-      sfx("pagerAlert");
+    claim, collect, boss: challenge,
+    waveCleared(stakesLevel) {
+      if (rules.salvage) world.crate(world.venues[world.encounter(state.stakesLevel).index].x - 60,
+        streetValue(rules.salvage, stakesLevel));
+      raise(5);
     },
-    hqHit: damageHQ,
+    relief() {
+      healHQ(rules.recovery);
+    },
+    hqHit(amount, cause) {
+      return damageHQ(amount, cause);
+    },
     clash: () => sfx("comicPunch"),
-    bounty() {
-      const amount = (has(state, "syndicate_overlord") ? 7.5 : 6) * stakes().payout;
+    bounty(stakesLevel) {
+      const amount = streetValue(2, stakesLevel);
       earn(amount);
-      raise(1.5, .04);
+      raise(1.5);
       return amount;
     },
   };
-  DISTRICTS.forEach(({ short }, i) => {
-    const node = document.createElement("li");
-    node.textContent = short;
-    node.title = TIERS[i].name;
-    $("empire-nodes").append(node);
-  });
   const crewCards = CREW.map((unit, index) => makeCard(unit, purchase, $("crew-list"), crewStickers[index]));
   const upgradeCards = UPGRADES.map((item, index) => makeCard(item, upgrade, $("upgrade-list"), upgradeStickers[index]));
-  for (let copy = 0; copy < 2; copy++) {
-    const span = document.createElement("span");
-    span.append(document.createElement("strong"), "   ◆   " + PAGER_HEADLINES.join("   ◆   "));
-    $("pager-track").append(span);
-  }
   const market = window.NEON_MARKET.init({
     get state() { return state; }, get rules() { return rules; }, get crewCount() { return crewRates.count; }, formatNumber, setText,
-    save, earn, sfx, toast, page, raise, incomeMultiplier, rewardMultiplier: () => stakes().payout, refresh: updateHud,
-    ambush: destination => dilemmas.ambush(destination),
+    save, earn, sfx, toast, raise, incomeMultiplier, refresh: updateHud,
   });
   const skills = skillRules.init({
     get state() { return state; }, setText, heal: healHQ,
@@ -1582,39 +1253,7 @@
       updateHud();
     },
   });
-  const dilemmas = dilemmaRules.init({
-    get state() { return state; }, market, formatNumber, streetValue, earn, pause: syncPause, save,
-    venue: index => tier().venues[index],
-    cost: base => Math.ceil(base * districtScale()),
-    heal: healHQ, damage: damageHQ, jail: arrestCrew, rescue: rescueCrew, contest: contestTurf, lastClaimed,
-    hype: amount => raise(amount, 0, true),
-    feast: () => { state.feastTime = 45; },
-    changeHeat(amount) {
-      if (state.unlocks.heat) state.heat = Math.max(0, Math.min(5, state.heat + amount));
-    },
-    charge(amount) {
-      const paid = Math.min(state.cash, amount);
-      state.cash -= paid;
-      if (paid) state.purchaseTime = 0;
-      return paid;
-    },
-    finish(result) {
-      syncPause();
-      toast(result, "comic", 4800);
-      if (fallenModal.open) {
-        setText($("fallen-cause"), result);
-        $("fallen-cause").hidden = false;
-      }
-      sfx("pagerAlert");
-      save();
-      updateHud();
-    },
-  });
-  const chaos = chaosRules.init({
-    get state() { return state; }, get rules() { return rules; },
-    get firstDraft() { return state.tierIndex === 0 && !state.unlocks.overdrive && claimedCount() === 2; },
-    choose: chooseDeal, reroll: rerollDraft, skip: skipDraft, draftCost, cashPerSecond, formatNumber, setText,
-  });
+  const chaos = chaosRules.init({ get state() { return state; }, choose: chooseDeal, setText });
 
   for (const tech of DYNASTY_TECH) {
     const button = document.createElement("button");
@@ -1637,10 +1276,6 @@
   fallenModal.addEventListener("cancel", event => event.preventDefault());
   $("raise-heir").addEventListener("click", nextDynasty);
   $("hq-repair").addEventListener("click", repairHQ);
-  $("crew-bail-toggle").addEventListener("click", () => setRescueOptions($("rescue-options").hidden));
-  $("crew-bail-pay").addEventListener("click", () => bailOut(false));
-  $("crew-jailbreak").addEventListener("click", () => bailOut(true));
-
   for (const button of tabs) {
     button.addEventListener("click", () => selectTab(button, true));
     button.addEventListener("keydown", event => {
@@ -1664,8 +1299,8 @@
 
   $("drawer-close").addEventListener("click", () => setDrawer(false, true));
   $("drawer-backdrop").addEventListener("click", () => setDrawer(false, true));
-  $("stakes-toggle").addEventListener("click", () => changeStakes(false));
-  $("stakes-cool").addEventListener("click", () => changeStakes(true));
+  $("stakes-toggle").addEventListener("click", () => changeStakes(1));
+  $("stakes-cool").addEventListener("click", () => changeStakes(-1));
   pauseToggle.addEventListener("click", togglePause);
   mobile.addEventListener("change", () => {
     if (mobile.matches && manualPause) togglePause();
@@ -1682,7 +1317,7 @@
     if (paused || event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     if (claimedCount() === 5) challenge();
-    else world.aim(world.venues[state.venueProgress.findIndex(value => value < 1)].x, -38, streetEvents);
+    else teamCommand("assist");
   });
   window.addEventListener("keydown", event => {
     if (cabinet.querySelector("dialog[open]") || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
@@ -1712,35 +1347,20 @@
   });
   $("overdrive").addEventListener("click", activateOverdrive);
   $("boss-overdrive").addEventListener("click", activateOverdrive);
-  $("overdrive-hold").addEventListener("click", () => {
-    state.overdriveHold = !state.overdriveHold;
-    state.fullHypeTime = 0;
-    save();
-    updateHud();
-  });
-  $("lay-low").addEventListener("click", layLow);
-  $("loan-action").addEventListener("click", useLoanShark);
-  $("ride-flip").addEventListener("click", flipRide);
-  $("ride-bank").addEventListener("click", bankRide);
-  rideModal.addEventListener("cancel", event => event.preventDefault());
-  chaos.modal.addEventListener("cancel", event => { if (state.bossDraft) event.preventDefault(); });
+  $("call-assist").addEventListener("click", () => teamCommand("assist"));
+  $("team-guard").addEventListener("click", () => teamCommand("guard"));
+  nextAgeModal.addEventListener("cancel", event => event.preventDefault());
+  $("advance-age").addEventListener("click", advanceDistrict);
   $("boss-button").addEventListener("click", challenge);
-  $("boss-retry").addEventListener("click", startBossRound);
-  moveButtons.forEach((button, index) => button.addEventListener("click", () => superMove(index)));
+  $("boss-parry").addEventListener("click", parryBoss);
+  $("boss-patch").addEventListener("click", patchBossHQ);
+  $("boss-hyper").addEventListener("click", superMove);
   bossModal.addEventListener("close", () => {
     round = null;
     syncMusic();
     save();
   });
   $("settings-toggle").addEventListener("click", () => $("settings-modal").showModal());
-  $("skip-tutorial").addEventListener("click", () => {
-    unlock(...FEATURES);
-    state.expeditionStarted = true;
-    $("settings-modal").close();
-    save();
-    updateHud();
-    toast("ALL SYSTEMS UNLOCKED", "profit");
-  });
   $("reset-save").addEventListener("click", reset);
   for (const [id, key] of [["crt-toggle", "crt"], ["audio-toggle", "muted"], ["music-toggle", "music"], ["soundtrack-toggle", "studio"]]) {
     $(id).addEventListener("click", event => {
@@ -1755,81 +1375,31 @@
   recalculate();
   market.reset();
   applySettings();
-  syncUnlocks();
+  setDrawer(false);
   updateAvatar();
   world.init(canvas, state.tierIndex, state.venueProgress);
-  detectCombos(false);
-  expireLoan();
   syncMusic();
   updateHud();
   if (state.dynastyPhase === "fallen") showFallen();
   else if (state.dynastyPhase !== "playing") showDynasty();
-  else if (state.ride) {
-    renderRide();
-    rideModal.showModal();
-  } else if (dilemmas.resume()) {
-    // Resume the saved choice before other street actions.
-  } else if (state.bossDraft || state.staticCredits || state.chaosCredits && !state.unlocks.overdrive) {
-    prepareDraft();
-    chaos.open();
-  }
+  else if (state.readyForAge) showNextAge();
   syncPause();
   let lastTick = performance.now();
   setInterval(() => {
     const now = performance.now();
     const dt = Math.min((now - lastTick) / 1000, .25);
     lastTick = now;
-    if (state.dynastyPhase === "playing" && !paused) {
+    if (state.dynastyPhase === "playing" && !paused && !document.hidden) {
       earn(cashPerSecond() * dt);
-      if (rules.wallet) state.cash *= .98 ** dt;
-      if (!rules.burn) state.heat = Math.max(0, state.heat - .006 * dt);
-      raise(PASSIVE_HYPE_PER_SECOND * dt, 0);
-      const heatBand = Math.floor(state.heat);
-      if (heatBand >= 3 && lastHeatBand < 3) sfx("pagerAlert");
-      lastHeatBand = heatBand;
-      state.districtTime += dt;
-      state.purchaseTime += dt;
-      state.stakesCooldown = Math.max(0, state.stakesCooldown - dt);
-      state.layCooldown = Math.max(0, state.layCooldown - dt);
-      state.layRemaining = Math.max(0, state.layRemaining - dt);
-      state.encoreCrash = Math.max(0, state.encoreCrash - dt);
-      state.feastTime = Math.max(0, state.feastTime - dt);
-      state.jailbreakCooldown = Math.max(0, state.jailbreakCooldown - dt);
-      state.counterRaidCooldown = Math.max(0, state.counterRaidCooldown - dt);
-      if (state.overdriveRemaining > 0) {
-        state.overdriveRemaining = Math.max(0, state.overdriveRemaining - dt);
-        if (!state.overdriveRemaining && rules.encore) state.encoreCrash = 4;
-      }
-      if (state.hype >= rules.driveCharge && !state.overdriveHold && !state.overdriveRemaining) {
-        state.fullHypeTime += dt;
-        if (state.fullHypeTime >= 5 && !state.encoreCrash) activateOverdrive();
-      }
-      if (rules.cats) {
-        state.catClock += dt;
-        if (state.catClock >= 60) {
-          state.catClock -= 60;
-          const crew = CREW.filter(unit => unit.id !== "mecha_bodega_cat" && state.crewCounts[unit.id] > 0);
-          const lost = crew[Math.floor(Math.random() * crew.length)];
-          if (lost) {
-            state.crewCounts[lost.id] -= Math.ceil(state.crewCounts[lost.id] * .1);
-            recalculate();
-            toast("NINE LIVES CLAUSE · " + lost.name.toUpperCase() + " CREW LOST");
-            save();
-          }
-        }
-      }
+      raise(PASSIVE_HYPE_PER_SECOND * dt);
     }
     if (state.dynastyPhase === "playing") {
-      expireLoan();
-      dilemmas.resume();
-      if (state.unlocks.market) market.tick(now, () => emit("onMarketTick", "market-tick", { items: CONTRABAND, prices: state.marketPrices, inventory: state.inventory }), paused);
+      market.tick(now, () => emit("onMarketTick", "market-tick", { items: CONTRABAND, prices: state.marketPrices, inventory: state.inventory }), paused || document.hidden);
     }
-    if (bossModal.open && round) {
-      updateBoss(now);
-      if (round && now >= round.autoAt && now < round.deadline) {
-        superMove(round.weak === 2 ? 0 : round.weak, true);
-      }
+    if ((!paused || bossModal.open) && !document.hidden && state.overdriveRemaining > 0) {
+      state.overdriveRemaining = Math.max(0, state.overdriveRemaining - dt);
     }
+    if (bossModal.open && round && !document.hidden) updateBoss(dt);
     syncMusic();
     updateHud();
   }, 100);
@@ -1840,18 +1410,17 @@
   function frame(now) {
     const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, .05);
     lastFrame = now;
-    if (state.dynastyPhase === "playing" && !paused && !state.finalBossDefeated) {
+    if (state.dynastyPhase === "playing" && !paused && !document.hidden && !state.finalBossDefeated) {
       streetAnimation += dt * 1000;
       world.pan((held("d", "arrowright") - held("a", "arrowleft")) * dt * 330);
       world.update(dt, {
-        venueProgress: state.venueProgress, crewCounts: state.crewCounts, crewPower: crewRates.turf * (state.feastTime > 0 ? 1.35 : 1),
-        expeditionStarted: state.expeditionStarted, unlocks: state.unlocks, heat: state.heat,
-        raidHeat: heir.raidHeat ?? 3, rivalPressure: stakes().pressure, hqHp: state.hqHp, focusMult: heir.focus ?? 1, heirName: state.heir?.name,
-        overdriveRemaining: state.overdriveRemaining, rules, shockwave: has(state, "revenge_fury") ? 2 : 1,
+        venueProgress: state.venueProgress, crewCounts: state.crewCounts, crewPower: crewRates.turf,
+        upgradePower: 1 + Math.min(.4, state.ownedUpgrades.length * .07),
+        stakesLevel: state.stakesLevel, overdriveRemaining: state.overdriveRemaining, rules, heirName: state.heir?.name,
       }, streetEvents);
     }
-    world.render(state.venueProgress, claimedCount() === 5 && !state.finalBossDefeated && !state.ride && !state.bossDraft,
-      streetAnimation, state.finalBossDefeated ? 0 : (state.bossHp ?? bossMaxHp()) / bossMaxHp(), state.hqHp, maxHp(state), state.contested, stakes().pressure);
+    world.render(state.venueProgress, claimedCount() === 5 && !state.finalBossDefeated && !state.readyForAge,
+      streetAnimation, state.finalBossDefeated ? 0 : (state.bossHp ?? bossMaxHp()) / bossMaxHp(), state.hqHp, maxHp(state));
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

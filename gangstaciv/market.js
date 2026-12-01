@@ -4,10 +4,10 @@
   const { CONTRABAND, CONTRABAND_NAMES, TIERS, MARKET_SPOTS, MARKET_DEMAND } = window.NEON_DATA;
   const { has } = window.NEON_SKILLS;
   const events = [
-    { id: "chrome_pager_chips", factor: 3.8, headline: "COPS RAIDED THE LASER BODEGA — PIRATED CHIPS SPIKE" },
-    { id: "laser_gold_chains", factor: 4.2, headline: "CHROME TOUR SELLS OUT — LASER GOLD CHAINS SPIKE" },
-    { id: "glow_ramen_dust", factor: .35, headline: "MARKET FLOOD — GLOW-RAMEN CRASHES" },
-    { id: "vip_club_passes", factor: 3.5, headline: "ORBIT LOUNGE GOES EXCLUSIVE — VIP CLUB PASSES SOAR" },
+    { id: "chrome_pager_chips", factor: 2.1 },
+    { id: "laser_gold_chains", factor: 2.2 },
+    { id: "glow_ramen_dust", factor: .5 },
+    { id: "vip_club_passes", factor: 2 },
   ];
 
   const stickers = ["item_turbotape", "item_ramen", "item_tamagomech", "sticker_chibi_gang",
@@ -22,7 +22,6 @@
     const alert = document.getElementById("market-event");
     const stash = document.getElementById("stash-capacity");
     const stashLabel = document.getElementById("stash-label");
-    const riskLabel = document.getElementById("market-risk");
     const location = document.getElementById("market-location");
     const demand = document.getElementById("market-demand");
     const spots = document.getElementById("market-spots");
@@ -31,7 +30,7 @@
     let ticksUntilEvent;
     let previousEvent;
     let eventLive = false;
-    let interval;
+    const interval = 10;
     let lastTick;
     const cash = amount => "$" + game.formatNumber(amount);
     const signed = percentage => (percentage > 0 ? "+" : "") + percentage + "%";
@@ -40,20 +39,13 @@
     const available = () => game.state.venueProgress.flatMap((value, index) => value >= 1 ? [index] : []);
     const activeSpot = () => available().includes(game.state.marketSpot) ? game.state.marketSpot : available()[0];
     const priceOf = item => Math.max(1, Math.round(game.state.marketPrices[item.id] * scale() * localRate(activeSpot())));
-    const buyPriceOf = item => Math.ceil(priceOf(item) * game.rules.cost);
+    const buyPriceOf = item => priceOf(item);
     const size = () => Object.values(game.state.inventory).reduce((sum, count) => sum + count, 0);
     const capacity = () => 12 + (has(game.state, "deep_pockets") ? 10 : 0) + Math.min(10, Math.floor(game.crewCount / 4));
     const space = () => Math.max(0, capacity() - size());
     const buyQuantity = price => Math.min(space(), Math.floor(game.state.cash / price));
     const sellPriceOf = item => Math.max(1, Math.floor(priceOf(item) * .85 * game.rules.sellMult));
     const sellQuantity = (id, spot = activeSpot()) => Math.min(game.state.inventory[id], game.state.marketDemand[spot] ?? 0);
-    const runRisk = () => {
-      const value = CONTRABAND.reduce((total, item) =>
-        total + item.basePrice * game.state.inventory[item.id], 0);
-      if (size() < capacity() / 2 && value < 200) return 0;
-      return has(game.state, "street_informant") ? 10 : 25;
-    };
-
     function pack(index, count, unitCost = 0) {
       const quantity = Math.min(space(), count);
       if (!quantity) return 0;
@@ -64,33 +56,9 @@
       return quantity;
     }
 
-    function seize(count) {
-      const { inventory, marketAvgPrices } = game.state;
-      let removed = 0;
-      // Ditch bulky stock first, with cheaper cargo breaking ties.
-      const cargo = CONTRABAND.slice().sort((a, b) => inventory[b.id] - inventory[a.id] || a.basePrice - b.basePrice);
-      for (const { id } of cargo) {
-        const loss = Math.min(count - removed, inventory[id]);
-        inventory[id] -= loss;
-        removed += loss;
-        if (!inventory[id]) marketAvgPrices[id] = 0;
-        if (removed === count) break;
-      }
-      return removed;
-    }
-
-    function arrive(index) {
-      game.state.marketSpot = available().includes(index) ? index : available()[0] ?? 0;
-    }
-
     function travel(index) {
-      if (!game.state.unlocks.market || game.state.pendingDilemma || index === activeSpot() || !available().includes(index)) return;
-      const odds = runRisk();
-      if (odds && Math.random() * 100 < odds) {
-        game.ambush(index);
-        return;
-      }
-      arrive(index);
+      if (index === activeSpot() || !available().includes(index)) return;
+      game.state.marketSpot = index;
       if (size()) game.toast("STASH DELIVERED · " + TIERS[game.state.tierIndex].venues[index], "profit");
       game.save();
       game.refresh();
@@ -110,13 +78,10 @@
       const state = game.state;
       const owned = available();
       const current = activeSpot();
-      const odds = runRisk();
       const names = TIERS[state.tierIndex].venues;
       stash.max = capacity();
       stash.value = size();
       game.setText(stashLabel, "STASH " + game.formatNumber(size()) + " / " + capacity());
-      game.setText(riskLabel, "AMBUSH RISK " + odds + "%");
-      riskLabel.classList.toggle("risky", odds > 0);
       game.setText(location, current === undefined ? "Claim a landmark to trade" : "RUN STASH · " + names[current]);
       game.setText(demand, current === undefined ? "" : state.marketDemand[current] ? state.marketDemand[current] + " BUYER SLOTS" : "BUYERS FULL UNTIL DROP");
       const informant = has(state, "street_informant");
@@ -142,7 +107,7 @@
     function trade(item, action) {
       const state = game.state;
       const spot = activeSpot();
-      if (!state.unlocks.market || state.pendingDilemma || spot === undefined) return;
+      if (spot === undefined) return;
       const id = item.id;
       if (action === "sell") {
         const quantity = sellQuantity(id, spot);
@@ -153,9 +118,9 @@
         state.marketDemand[spot] -= quantity;
         if (!state.inventory[id]) state.marketAvgPrices[id] = 0;
         if (profit > 0) {
-          const boostedProfit = profit * game.incomeMultiplier() * game.rules.marketProfit * game.rewardMultiplier();
+          const boostedProfit = profit * game.incomeMultiplier() * game.rules.marketProfit;
           game.earn(proceeds - profit + boostedProfit);
-          game.raise(Math.min(8, quantity * 2), 0);
+          game.raise(Math.min(8, quantity * 2));
           game.sfx("marketSellProfit");
           game.toast("JACKPOT FLIP! +" + cash(boostedProfit) + " PROFIT", "profit");
         } else {
@@ -169,7 +134,6 @@
         const quantity = action === "max" ? affordable : Math.min(affordable, 1);
         if (!quantity) return;
         state.cash -= quantity * price;
-        state.purchaseTime = 0;
         pack(CONTRABAND.indexOf(item), quantity, price);
         game.sfx("marketBuy");
       }
@@ -260,25 +224,14 @@
         const item = CONTRABAND.find(entry => entry.id === event.id);
         const change = Math.round((marketPrices[item.id] / item.basePrice - 1) * 100);
         const eraName = CONTRABAND_NAMES[game.state.tierIndex][CONTRABAND.indexOf(item)];
-        const headline = "MARKET EVENT · " + (game.state.tierIndex === 2 ? event.headline : eraName.toUpperCase()) +
-          " " + signed(change) + "!!";
         game.setText(alert, eraName + " " + signed(change) + (change > 0 ? " · SPIKE LIVE" : " · CRASH LIVE"));
-        game.toast(headline, "market-event", 5500);
-        game.page(headline);
-        game.sfx("pagerAlert");
-      } else game.page("");
+      }
       game.save();
     }
 
     function tick(now, notify, paused = false) {
       if (paused) deadline += now - lastTick;
       lastTick = now;
-      const seconds = 10;
-      if (seconds !== interval) {
-        interval = seconds;
-        deadline = Math.min(deadline, now + interval * 1000);
-        countdown.max = interval;
-      }
       if (now >= deadline) {
         deadline = now + interval * 1000;
         drop();
@@ -290,7 +243,6 @@
     }
 
     function reset() {
-      interval = 10;
       lastTick = performance.now();
       deadline = lastTick + interval * 1000;
       countdown.max = interval;
@@ -299,12 +251,10 @@
       ticksUntilEvent = nextEventGap();
       previousEvent = undefined;
       trends.clear();
-      game.page("");
       tick(performance.now(), () => {});
     }
 
-    return { updateCards, tick, reset, size, space, pack, seize, arrive,
-      quote: index => buyPriceOf(CONTRABAND[index]), get eventLive() { return eventLive; } };
+    return { updateCards, tick, reset, get eventLive() { return eventLive; } };
   }
 
   window.NEON_MARKET = { init };

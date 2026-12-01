@@ -18,6 +18,7 @@
   let shake;
   let hqShake;
   let hqFlash;
+  let duelFlash;
 
   function paintImage(context, image, vertical = .5) {
     const { width, height } = context.canvas;
@@ -164,7 +165,7 @@
     const isChallenge = id === "cutin_boss_challenge";
     const isVictory = id === "cutin_boss_victory";
     const words = {
-      cutin_overdrive: "MAX CLOUT!!",
+      cutin_overdrive: "HYPER COMBO!!",
       cutin_first_claim: "TURF CLAIMED!!",
       cutin_crew_rising: "CREW RISING!!",
       cutin_district_ready: "BLOCK LOCKED!!",
@@ -178,6 +179,7 @@
     dismiss();
     const accent = boss ? accents[tierIndex] || accents[0] : id === "cutin_overdrive" ? "#00f5ff" : "#b6ff00";
     overlay.style.setProperty("--cutin-accent", accent);
+    overlay.classList.toggle("cutin-hyper", id === "cutin_overdrive");
     overlay.classList.toggle("cutin-quote", isChallenge);
     overlay.classList.toggle("cutin-victory", isVictory);
     lettering.textContent = words[id];
@@ -203,6 +205,17 @@
     if (finisher) impact(modal, "boss-impact", 70);
   }
 
+  function duelImpact(parry, phaseTwo = false) {
+    duelFlash?.cancel();
+    const glow = parry ? "#53faff" : phaseTwo ? "#ff8f1f" : "#ff234f";
+    duelFlash = modal.animate([
+      { boxShadow: "inset 0 0 65px 8px " + glow + ", 0 0 32px " + glow },
+      { boxShadow: "inset 0 0 0 transparent, 0 0 0 transparent" },
+    ], { duration: 360, easing: "ease-out" });
+    if (parry) impact(modal, "parry-flash", 90);
+    bossHit(phaseTwo && !parry);
+  }
+
   function hqHit() {
     hqFlash?.cancel();
     hqFlash = siegeFlash.animate([{ opacity: .74 }, { opacity: 0 }], {
@@ -219,5 +232,5 @@
   }
 
   window.addEventListener("neon:cutin", event => show(event.detail));
-  window.NEON_ANIME_FX = { bossHit, hqHit, dismiss, portrait, heirPortrait };
+  window.NEON_ANIME_FX = { bossHit, hqHit, duelImpact, dismiss, portrait, heirPortrait };
 })();

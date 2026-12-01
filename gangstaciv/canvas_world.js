@@ -1,27 +1,39 @@
 (() => {
   "use strict";
 
-  const { TIERS, DISTRICTS, CREW, STREET_LINES } = window.NEON_DATA;
+  const { TIERS, DISTRICTS, CREW, STREET_LINES, LANDMARK_DURABILITY, RIVAL_ARCHETYPES, ENCOUNTER, TEAM } = window.NEON_DATA;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const pink = "#ff319e", cyan = "#62f3ff", gold = "#ffd772", ink = "#0c081b";
   const palette = ["#eb56a3", "#5ecdf8", "#ab90ff", "#ffd676", "#81ffc1"];
   const interval = 310;
   const streetPace = .6;
-  const raidSeconds = 6;
   const anchors = Array.from({ length: 7 }, (_, i) => 145 + i * interval);
   const length = anchors.at(-1) + 145;
   const venues = [];
   const portraits = new Map();
   const backdrops = new Map();
+  const assistArt = new Map();
+  const assistStickers = ["sticker_lowrider", "tag_chrome", "tag_bass", "tag_void", "sticker_crown_skull"];
   const garrisonPowers = [23, 36, 54, 76, 99];
-  const eraPressure = [1, 2.6, 7, 19, 55];
+  const eraPressure = [1, 2.8, 8, 23, 68];
+  const captureScale = 1.0;
+  const peakEnd = ENCOUNTER.build + ENCOUNTER.peak;
+  const cycleEnd = peakEnd + ENCOUNTER.relief;
+  const arrivalOffset = (slot, count) => {
+    if (slot === 0 || count < 2) return 0;
+    const offset = slot * 11.5 / (count - 1);
+    return slot === 1 && count >= 4 ? Math.min(offset, 2.9) : offset;
+  };
+  const nextArrival = () => Math.max(ENCOUNTER.build + arrivalOffset(encounter.launched, encounter.lineup.length),
+    encounter.lastArrival + ENCOUNTER.spacing);
+  const phase = () => encounter.elapsed < ENCOUNTER.build ? "build" : encounter.elapsed < peakEnd ? "peak" : "relief";
   const hqLine = anchors[0] + 42;
   const stars = Array.from({ length: 105 }, (_, i) => [(i * 113 + 17) % 997, (i * 71 + 11) % 491]);
   let canvas, ctx, width, height, dpr, zoom, camera, pan, tier, now = 0, road, shift, border, viewWidth;
   let initialCamera;
-  let bubbles, chatterClock, lineIndex, reclaimWave;
-  let field, waveIndex, waveClock, siegeClock, clash, rallyPulse, recentPayouts;
-  let squad, rivals, outposts, drops, particles, focus, cooldown, raid, raidClock, dropClock, clashClock, model;
+  let bubbles, chatterClock, lineIndex;
+  let field, encounter, recentPayouts, squad, rivals, drops, particles, model;
+  let cooldown, guard, combo, comboTime, sweep, echo, clashClock, captureBoost;
 
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   function rect(x, y, w, h, fill) {
@@ -93,19 +105,11 @@
     tier = index;
     camera = pan = 0;
     shift = tier ? 1.4 : 0;
-    waveIndex = firstRival(progress);
-    field = border = anchors[waveIndex + 1] - 136;
-    waveClock = 0;
-    siegeClock = 1;
-    clash = null;
-    rallyPulse = null;
-    reclaimWave = 0;
+    startEncounter(firstRival(progress));
+    field = border = anchors[encounter.index + 1] - 136;
     recentPayouts = [];
-    focus = raid = null;
-    cooldown = 0;
-    raidClock = 5;
-    dropClock = 2.5;
-    clashClock = .2;
+    cooldown = guard = combo = comboTime = captureBoost = 0;
+    sweep = echo = null;
     squad = [];
     rivals = [];
     drops = [];
@@ -117,9 +121,6 @@
       x, index: i, name: TIERS[tier].venues[i], w: i === 5 ? 186 : 176,
       h: (i === 5 ? 146 : 92 + (i * 31) % 68) + tier * 8,
     })));
-    outposts = venues.slice(0, 5).map((venue, i) => ({
-      x: venue.x + 39, y: 43 + i * 12, type: tier >= 3 && i % 2 === 0 ? 6 : 0, hit: 0,
-    }));
     model = null;
     initialCamera = true;
   }
@@ -130,7 +131,8 @@
     reset(index, progress);
     resize();
     window.NEON_ASSETS.art.then(manifest => {
-      for (const [slots, cache] of [[manifest.portraits, portraits], [manifest.backdrops, backdrops]]) {
+      for (const [slots, cache] of [[manifest.portraits, portraits], [manifest.backdrops, backdrops],
+        [manifest.stickers?.filter(slot => assistStickers.includes(slot.id)), assistArt]]) {
         for (const slot of slots || []) {
           window.NEON_ASSETS.loadImage(slot).then(picture => {
             if (picture) cache.set(slot.id, picture);
@@ -151,12 +153,12 @@
     }
     zoom = clamp(Math.min(width / 412, height / 450), .52, 1.5) * [1, .91, .82, .74, .66][tier];
     zoom *= 1 + (motion.matches ? 0 : shift * .15);
-    const tutorialView = tier === 0 && (model?.unlocks.crew === false || !model && waveIndex === 0);
+    const tutorialView = tier === 0 && encounter.index === 0;
     if (width < 540 && tutorialView) zoom *= .8;
     viewWidth = width / zoom;
     road = height * (width < 540 ? .65 : .67);
     if (initialCamera) {
-      const point = venues[waveIndex].x;
+      const point = venues[encounter.index].x;
       camera = clamp(point - viewWidth * (tutorialView ? .91 : .72), 0, Math.max(0, length - viewWidth));
       initialCamera = false;
     }
@@ -182,18 +184,14 @@
   function speak(unit, x, y, rival = false) {
     const lines = STREET_LINES[tier];
     bubbles = bubbles.filter(bubble => bubble.unit !== unit || !unit).slice(-1);
-    bubbles.push({ unit, x, y, rival, text: lines[lineIndex++ % lines.length], life: 3.5 });
+    bubbles.push({ unit, x, y, rival, text: unit?.role ? RIVAL_ARCHETYPES[unit.role].lines[tier] : lines[lineIndex++ % lines.length], life: 3.5 });
     chatterClock = 3.9;
   }
 
-  function claim(index, message, shockwave = 0) {
-    if (shockwave) {
-      reclaimWave = shockwave;
-      rallyPulse = { x: venues[index].x, life: .65 };
-    }
+  function claim(index, message) {
     const { x } = venues[index];
     burst(x, -15, pink, 27);
-    popup(x, -venues[index].h - 15, shockwave ? "REVENGE!!" : "CLAIMED!!", shockwave ? "#ffc36f" : "#e2ff75", 25, true);
+    popup(x, -venues[index].h - 15, "CLAIMED!!", "#e2ff75", 25, true);
     popup(x, -50, message, "#c8ffab", 20);
     const leader = squad[0];
     speak(leader, x - 55, 55);
@@ -205,74 +203,115 @@
   }
 
   function aim(x, y, events) {
-    if (raid && Math.abs(raid.x - x) < 44 && Math.abs(raid.y - y) < 39) {
-      const blocked = raid;
-      raid = null;
-      raidClock = 13;
-      events.raid(blocked);
-      burst(x, y, gold, 25);
-      return;
-    }
     const found = drops.find(drop => Math.abs(drop.x - x) < 26 && Math.abs(drop.y - y) < 30);
-    if (found) {
-      takeDrop(found, events);
-      return;
+    if (found) takeDrop(found, events);
+    else if (encounter.index === 5 && Math.abs(venues[5].x - x) < 105 && y < 100) events.boss();
+  }
+
+  function startEncounter(index) {
+    encounter = { index, elapsed: 0, lineup: [], launched: 0, lastArrival: -Infinity, echoUsed: false };
+    rivals = [];
+    clashClock = .36;
+  }
+
+  function plan(index, stakes) {
+    const budget = ENCOUNTER.budgets[index] * (1 + stakes * .2);
+    const lineup = ENCOUNTER.lineups[index].slice();
+    let spare = Math.floor(budget + 1e-8) - ENCOUNTER.budgets[index];
+    while (spare > 0) {
+      const role = spare >= 2 ? (lineup.length % 2 ? "bomber" : "tank") : "brawler";
+      lineup.push(role);
+      spare -= ENCOUNTER.costs[role];
     }
-    const index = firstRival(model?.venueProgress || [0]);
-    if (index === 5 && Math.abs(venues[5].x - x) < 105 && y < 100) {
-      events.boss();
-      return;
-    }
-    if (cooldown > 0 || index === 5) return;
-    if (!model?.expeditionStarted && Math.abs(venues[index].x - x) > venues[index].w / 2 + 30) return;
-    const venue = venues[index];
-    focus = { index, x: field, y: 63, time: 6 / streetPace };
-    cooldown = 9 / streetPace;
-    rallyPulse = { x: field, life: .65 };
-    burst(field, focus.y, cyan, 24);
-    const hqShockwave = rivals.some(unit => unit.x <= hqLine + 110);
-    popup(field, -21, hqShockwave ? "ドドン!!" : "RALLY!!", "#8ffbff", 23, true);
-    speak(squad[0], field - 20, 55);
-    for (const unit of [...rivals]) {
-      if (unit.x <= hqLine + 110) hitByShockwave(unit, 2 * (model?.shockwave ?? 1), events);
-      else if (model?.shockwave > 1) hitByShockwave(unit, model.shockwave, events);
-      else {
-        unit.x += 34;
-        unit.hit = 1;
-      }
-    }
-    siegeClock = 1.8;
-    events.focus(venue);
+    return { lineup, budget, stakes };
+  }
+
+  function spawnRival(role, slot) {
+    const { x } = venues[encounter.index];
+    const hp = RIVAL_ARCHETYPES[role].hp * (1 + encounter.index * .045) * encounter.budget / Math.floor(encounter.budget + 1e-8);
+    const unit = { role, x, y: 53 + slot * 21 % 65, type: 0, hit: 0, hp, maxHp: hp, weaponClock: 2.4, stagger: 0 };
+    rivals.push(unit);
+    burst(x, 36, palette[encounter.index], 14);
+    if (chatterClock <= 0) speak(unit, x, unit.y, true);
   }
 
   function knockOut(unit, events) {
     rivals.splice(rivals.indexOf(unit), 1);
     particles.push({ x: unit.x, y: unit.y, unit, vx: 106, vy: -96, life: .74, full: .74 });
-    const offset = recentPayouts.length * 21;
+    const offset = recentPayouts.length * 17;
     recentPayouts.push(.42);
-    const bounty = events.bounty();
-    popup(unit.x + offset, unit.y - 46 - offset, "+$" + bounty, "#baff9b", 17);
+    popup(unit.x + offset, unit.y - 46 - offset, "+$" + events.bounty(encounter.stakes), "#baff9b", 17);
   }
 
-  function hitByShockwave(unit, damage, events) {
-    unit.x += 34;
+  function hit(unit, damage, events, launch = 0, sparks = gold, hits = 1) {
+    unit.hp -= damage;
     unit.hit = 1;
-    unit.wounds = (unit.wounds || 0) + damage;
-    if (unit.wounds >= 2) knockOut(unit, events);
+    if (launch) {
+      unit.x += launch;
+      unit.lift = Math.min(75, launch * .75);
+      unit.stagger = Math.max(unit.stagger, .55);
+    }
+    particles.push({ x: unit.x, y: unit.y - 32, vx: 0, vy: -12, life: .31, full: .31, impact: true });
+    burst(unit.x, unit.y - 29, sparks, hits > 1 ? 12 : 5);
+    combo = comboTime > 0 ? combo + hits : hits;
+    comboTime = 3;
+    if (unit.hp <= 0) knockOut(unit, events);
   }
 
-  function spawnWave(index, events) {
-    const { x } = venues[index];
-    rivals = Array.from({ length: 3 + Math.floor(index / 2) }, (_, i) => ({
-      x: i === 0 && outposts[index] ? outposts[index].x : x + i * 27,
-      y: 55 + i * 27 % 85, type: tier < 3 || i % 2 ? 0 : 6, hit: 0,
-    }));
-    outposts[index] = null;
-    burst(x, 12, palette[index]);
-    if (reclaimWave) {
-      for (const unit of rivals.slice(0, 2)) hitByShockwave(unit, reclaimWave, events);
-      reclaimWave = 0;
+  function assist(state, events, repeated = false) {
+    sweep = { time: .65, hyper: false, color: ["#ff813b", "#ffdc75", "#62f3ff", "#de9aff", "#cfff52"][tier] };
+    captureBoost += repeated ? .08 : .14 * state.rules.assist;
+    const targets = [...rivals];
+    for (const unit of targets) {
+      const crowded = targets.some(other => other !== unit && Math.abs(other.x - unit.x) < 80);
+      const damage = 3.35 * state.rules.assist * (tier === 1 && unit.role === "tank" ? 1.75 : 1) *
+        (state.overdriveRemaining > 0 ? 2 : 1);
+      hit(unit, damage, events, tier === 3 ? 96 : tier === 0 && crowded ? 68 : 48, sweep.color, 6);
     }
+    if (tier === 3) {
+      for (const unit of [...rivals]) {
+        if (rivals.some(other => other !== unit && Math.abs(other.x - unit.x) < 85)) hit(unit, .85, events, 12, sweep.color, 3);
+      }
+    }
+    if (tier === 4 && !repeated && !encounter.echoUsed && phase() === "peak") {
+      encounter.echoUsed = true;
+      echo = .46;
+    }
+    if (tier === 0) {
+      for (const offset of [-35, 0, 35, 70]) burst(field + offset, 42 - offset * .2, sweep.color, 14);
+    }
+    popup(field + 21, 14, repeated ? "DOUBLE TAG!!" : tier === 0 ? "FIRE SCATTER!!" : "TAG TEAM!!", sweep.color, 23, true);
+  }
+
+  function command(action, state, events) {
+    if (cooldown > 0 || encounter.index === 5) return false;
+    cooldown = TEAM.recharge;
+    if (action === "assist") assist(state, events);
+    else {
+      guard = TEAM.guardTime;
+      popup(field, 12, tier === 2 ? "RADIO SHOCK!!" : "GUARD UP!!", cyan, 23, true);
+      let previous = field;
+      for (const unit of [...rivals].filter(unit => unit.x <= field + 210)) {
+        if (tier === 2) {
+          particles.push({ from: { x: previous, y: 24 }, x: unit.x, y: unit.y - 21, vx: 0, vy: 0, life: .36, full: .36 });
+          previous = unit.x;
+          hit(unit, 1.1, events, 44, cyan, 4);
+          unit.stagger = Math.max(unit.stagger, 1.3);
+        } else if (unit.role === "tank" || unit.role === "bomber") {
+          unit.weaponClock = Math.max(unit.weaponClock, guard + .35);
+          hit(unit, .75, events, 30, cyan, 2);
+        }
+      }
+    }
+    return true;
+  }
+
+  function hyper(events) {
+    sweep = { time: .9, hyper: true, color: "#ff64e5" };
+    if (encounter.index === 5) return;
+    for (const unit of [...rivals]) hit(unit, 8, events, 76, sweep.color, 12);
+    combo = Math.max(combo, 18);
+    comboTime = 2.8;
   }
 
   function takeDrop(drop, events) {
@@ -300,144 +339,123 @@
 
   function update(dt, state, events) {
     model = state;
-    const battleDt = dt * streetPace;
-    chatterClock -= dt;
-    const progress = state.venueProgress;
-    const index = firstRival(progress);
-    const point = venues[index].x;
-    const frontX = point - 59 + 37 * (progress[index] || 0);
-    if (index !== waveIndex) {
-      waveIndex = index;
-      field = Math.max(hqLine, Math.min(field + 55, point - 130));
-      rivals = [];
-      waveClock = 0;
-      clashClock = .2;
+    const { venueProgress: progress } = state;
+    const activeIndex = firstRival(progress);
+    if (activeIndex !== encounter.index && encounter.elapsed >= cycleEnd - 1e-6) {
+      startEncounter(activeIndex);
+      field = Math.max(hqLine, Math.min(field + 45, venues[activeIndex].x - 125));
+      captureBoost = 0;
+      echo = null;
     }
-    const focused = focus?.time > 0;
+    const index = encounter.index;
+    const point = venues[index].x;
+    const front = point - 66 + 36 * (progress[index] || 0);
     const drive = state.overdriveRemaining > 0;
-    const squadPower = Math.round((10 + 32 * state.crewPower) * state.rules.capture *
-      (focused ? 3 * state.focusMult * (1 + state.rules.burn) : 1) * (drive ? 2 : 1));
-    const rivalPower = garrisonPower(index, state.rivalPressure);
     const types = squadTypes(state.crewCounts);
     types.forEach((type, i) => {
       if (squad[i]?.type !== type) squad[i] = { type, x: field - i * 16, y: 39 + i * 19 % 78, hit: 0 };
     });
     squad.length = types.length;
-    clash = null;
-    if (index < 5 && state.expeditionStarted) {
-      outposts.forEach((unit, i) => {
-        if (i > index && unit) move(unit, venues[i].x - 95, 21 + tier * 3, dt);
-      });
-      waveClock -= battleDt;
-      if (!rivals.length && waveClock <= 0) {
-        spawnWave(index, events);
-        waveClock = 4;
-      }
-      const lead = rivals[0];
-      const engaged = Boolean(lead && lead.x <= field + 53);
-      if ((engaged || field >= frontX - 5) && events.push(index)) return;
-      const advantage = squadPower >= rivalPower;
-      const advancing = advantage || !engaged;
-      const speed = focused || drive ? 178 : 86;
-      field += clamp((advancing ? frontX : hqLine) - field, -(25 + tier * 4) * battleDt, speed * battleDt);
-      rivals.forEach((unit, i) => move(unit, field + 24 + i * 22, advancing ? 92 : 63, dt));
-      if (engaged) {
-        clash = { x: (field + lead.x) / 2, squadPower, rivalPower, advancing };
-        clashClock -= battleDt;
-        if (clashClock <= 0) {
-          clashClock = .5;
-          const ally = squad[Math.floor(Math.random() * squad.length)];
-          const rival = rivals[Math.floor(Math.random() * rivals.length)];
-          const struck = advantage ? rival : ally;
-          struck.hit = 1;
-          const from = advantage ? ally : rival;
-          from.swing = 1;
-          particles.push({ x: struck.x, y: struck.y - 34, vx: 0, vy: -12, life: .31, full: .31, impact: true });
-          burst(struck.x, struck.y - 29, "#fff0ad", 7);
-          events.clash();
-          if (chatterClock <= 0) speak(from, from.x, from.y, !advantage);
-          if (advantage && (focused || drive || field >= frontX - 4)) {
-            rival.wounds = (rival.wounds || 0) + 1;
-            if (rival.wounds >= 2) {
-              knockOut(rival, events);
-              if (!rivals.length) waveClock = 3.2;
-            }
-          }
+    chatterClock -= dt;
+    cooldown = Math.max(0, cooldown - dt);
+    guard = Math.max(0, guard - dt);
+    comboTime = Math.max(0, comboTime - dt);
+    if (sweep && (sweep.time -= dt) <= 0) sweep = null;
+    if (echo !== null && (echo -= dt) <= 0) {
+      echo = null;
+      if (phase() === "peak") assist(state, events, true);
+    }
+
+    if (index < 5) {
+      const previous = phase();
+      encounter.elapsed += dt;
+      const current = phase();
+      if (previous === "build" && current === "peak") Object.assign(encounter, plan(index, state.stakesLevel));
+      field += clamp(front - field, -75 * dt, 100 * dt);
+      if (current === "peak") {
+        if (encounter.launched < encounter.lineup.length && rivals.length < ENCOUNTER.liveCap &&
+            encounter.elapsed >= nextArrival()) {
+          const slot = encounter.launched++;
+          spawnRival(encounter.lineup[slot], slot);
+          encounter.lastArrival = encounter.elapsed;
         }
-        if (!advantage && field <= hqLine + 2 && lead.x <= hqLine + 35) {
-          siegeClock -= battleDt;
-          if (siegeClock <= 0) {
-            siegeClock = 2.6;
-            lead.swing = 1;
-            const damage = Math.round(8 * state.rivalPressure);
-            events.hqHit(damage);
-            if (state.hqHp <= damage) return;
-          }
-        } else siegeClock = Math.max(siegeClock, .8);
-      }
-      if (advantage && field >= frontX - 5) {
-        const baseRate = index < 2 ? .28 : .18;
-        const rate = (baseRate + .02 * Math.log1p(state.crewPower)) * state.rules.capture *
-          (focused ? state.focusMult * 1.18 : 1) * (drive ? 1.8 : 1);
-        progress[index] = Math.min(1, progress[index] + rate * battleDt);
-        if (progress[index] === 1) {
-          for (const unit of [...rivals]) knockOut(unit, events);
-          events.claim(index);
+        if (fight(dt, state, events, drive)) return;
+      } else if (current === "relief") {
+        if (previous === "peak") {
+          if (rivals.length) {
+            for (const unit of rivals) burst(unit.x, unit.y - 26, "#ffc75d", 12);
+            popup(field + 32, 20, "RIVALS RETREAT!", gold, 21, true);
+            rivals = [];
+          } else if (encounter.launched === encounter.lineup.length) events.waveCleared(encounter.stakes);
+          events.relief();
+        }
+        if (progress[index] < 1) {
+          const rate = captureScale * (.252 + Math.min(.045, .009 * Math.log1p(state.crewPower)) +
+            Math.min(.02, (state.rules.capture - 1) * .04)) / LANDMARK_DURABILITY[index];
+          const surge = Math.min(captureBoost, dt * .16);
+          captureBoost -= surge;
+          const cap = encounter.elapsed < peakEnd + 3 ? .995 : 1;
+          progress[index] = encounter.elapsed >= cycleEnd ? 1 : Math.min(cap, progress[index] + rate * dt * (drive ? 1.2 : 1) + surge);
+          if (progress[index] === 1) events.claim(index, encounter.stakes);
         }
       }
-    } else if (index === 5) {
-      field += clamp(frontX - field, -90 * battleDt, 90 * battleDt);
+    } else {
+      field += clamp(front - field, -90 * dt, 90 * dt);
     }
     squad.forEach((unit, i) => move(unit, Math.max(anchors[0] - 23, field - i * 20), 165, dt));
-    cooldown = Math.max(0, cooldown - dt);
-    if (focus) {
-      focus.time -= dt;
-      if (focus.time <= 0) focus = null;
-    }
-    if (!state.expeditionStarted) {
-      updateParticles(dt);
-      return;
-    }
-
-    raidClock -= dt * state.rivalPressure;
-    if (!raid && state.unlocks.heat && state.heat >= state.raidHeat && raidClock <= 0) {
-      raid = { x: clamp(frontX - 30, camera + 53, camera + viewWidth - 53), y: 132, time: raidSeconds };
-      events.raidAlert();
-    }
-    if (raid) {
-      raid.time -= dt;
-      if (raid.time <= 0) {
-        events.raidHit(raid);
-        raid = null;
-        raidClock = 13;
-      }
-    }
-
-    dropClock -= dt;
-    if (dropClock <= 0 && drops.length < 7) {
-      dropClock = 7;
-      crate(field - 18, null, 114, false);
-    }
     for (const drop of [...drops]) {
       drop.age += dt;
       if (drop.automatic && drop.age > 2.7) takeDrop(drop, events);
       else if (drop.age > 20) drops.splice(drops.indexOf(drop), 1);
     }
     updateParticles(dt);
-
     shift = Math.max(0, shift - dt);
-    const target = index === 5 ? point - viewWidth * .67 :
-      Math.min(point - viewWidth * (index === 0 ? .9 : .68), field - viewWidth * .24);
+    const target = Math.min(point - viewWidth * .68, field - viewWidth * .24);
     camera += (clamp(target + pan, 0, Math.max(0, length - viewWidth)) - camera) * Math.min(1, dt * 4);
-    if (raid) raid.x = clamp(raid.x, camera + 53, camera + viewWidth - 53);
     border += (field - border) * Math.min(1, dt * 7);
   }
 
-  function updateParticles(dt) {
-    if (rallyPulse) {
-      rallyPulse.life -= dt;
-      if (rallyPulse.life <= 0) rallyPulse = null;
+  function fight(dt, state, events, drive) {
+    const index = encounter.index;
+    const pressure = garrisonPower(index, 1 + encounter.stakes * .2);
+    const power = (14 + 32 * state.crewPower) * state.rules.capture * state.upgradePower;
+    const ratio = Math.min(1, power / Math.max(1, pressure));
+    rivals.sort((a, b) => a.x - b.x);
+    for (const [i, unit] of [...rivals].entries()) {
+      unit.stagger = Math.max(0, unit.stagger - dt);
+      if (unit.stagger > 0) continue;
+      const gap = unit.role === "bomber" ? 64 : 23 + i * 13;
+      move(unit, field + gap, RIVAL_ARCHETYPES[unit.role].speed + tier * 6, dt);
+      if (unit.x > field + 84) continue;
+      unit.weaponClock -= dt;
+      if (unit.weaponClock > 0) continue;
+      unit.weaponClock = unit.role === "brawler" ? 3.8 : 4.4;
+      unit.swing = 1;
+      const ally = squad[i % squad.length];
+      ally.hit = 1;
+      const incoming = (unit.role === "brawler" ? 3 : unit.role === "champion" ? 7 : 5) + encounter.stakes;
+      if (guard > 0) {
+        hit(unit, .65, events, 35, cyan, 2);
+      } else {
+        comboTime = 0;
+        burst(ally.x, ally.y - 27, pink, 9);
+      }
+      if (events.hqHit(incoming * (guard > 0 ? TEAM.guardDamage : 1), "RIVAL HIT")) return true;
     }
+    const target = rivals.find(unit => unit.x <= field + 90);
+    if (!target) return false;
+    clashClock -= dt;
+    if (clashClock > 0) return false;
+    clashClock = .39;
+    squad[Math.floor(Math.random() * squad.length)].swing = 1;
+    const armor = target.role === "tank" ? .75 : target.role === "champion" && !drive ? .5 : 1;
+    const damage = 2.4 * (.35 + .65 * ratio) * armor * (drive ? 2 : 1);
+    hit(target, damage, events);
+    events.clash();
+    return false;
+  }
+
+  function updateParticles(dt) {
     bubbles = bubbles.filter(bubble => (bubble.life -= dt) > 0);
     recentPayouts = recentPayouts.map(life => life - dt).filter(life => life > 0);
     particles = particles.filter(p => {
@@ -831,7 +849,8 @@
   }
 
   function unitArt(unit, rival, i) {
-    const color = rival ? "#ff6286" : unit.type < 0 ? "#39dbc4" : palette[(i + 1) % palette.length];
+    const archetype = RIVAL_ARCHETYPES[unit.role];
+    const color = archetype ? archetype.color : unit.type < 0 ? "#39dbc4" : palette[(i + 1) % palette.length];
     const vehicle = unit.type === 1 || unit.type >= 5;
     const cat = unit.type === 3;
     const step = motion.matches ? 0 : Math.sin(now / 133 + i * 1.7);
@@ -841,10 +860,10 @@
     const leap = cheer && !motion.matches ? 18 * Math.abs(Math.sin(now / 145 + i)) : 0;
     const bounce = motion.matches ? 0 : Math.abs(step) * (vehicle && tier >= 3 ? 7 : 4);
     const direction = rival ? -1 : 1;
-    const scale = vehicle ? 1.25 : 1.52;
+    const scale = (vehicle ? 1.25 : 1.52) * (archetype?.scale ?? 1);
     if (!unit.spin) oval(unit.x, unit.y + 3, vehicle ? 30 : 19, 5, "#080715a8");
     ctx.save();
-    ctx.translate(unit.x + direction * (swing * 8 - hit * 14), unit.y - bounce - leap - Math.sin(hit * Math.PI) * 15);
+    ctx.translate(unit.x + direction * (swing * 8 - hit * 14), unit.y - bounce - leap - Math.sin(hit * Math.PI) * (unit.lift || 15));
     ctx.scale(direction * scale, scale);
     ctx.rotate(unit.spin || (swing - hit) * .33 + step * .04);
     const skin = cat ? "#e0b4f7" : ["#ffce9f", "#de956d", "#af654a"][Math.abs(unit.type + (rival ? 1 : 2)) % 3];
@@ -879,12 +898,40 @@
     const armX = cheer ? 16 : 11 + swing * 6;
     const armY = cheer ? -27 : -12 + swing * 3 - step * 3;
     line(6, -17, armX, armY, ink, 6);
-    weapon(armX, armY, cheer ? .12 : .56 + step * .14 + (swing ? Math.cos(swing * Math.PI) * 1.7 : 0), swing, color, unit.type === 4);
+    if (unit.role === "tank") {
+      poly([[8,-29],[28,-26],[30,-9],[20,1],[9,-6]], tier === 0 ? "#e4c69f" : "#534e7c", ink, 2.5);
+      line(13, -23, 24, -19, color, 4);
+      line(13, -12, 25, -9, color, 2);
+    } else if (unit.role === "bomber") {
+      rect(armX - 4, armY - 7, 23, 12, ink);
+      rect(armX - 2, armY - 5, 19, 8, color);
+      if (tier === 0) oval(armX + 6, armY - 1, 6, 6, "#b48c88", ink, 2);
+      else if (tier === 1) line(armX - 2, armY + 4, armX + 16, armY - 7, "#efdba3", 3);
+      else line(armX, armY - 3, armX + 16, armY - 3, tier === 2 ? "#ffe2c1" : "#b3fdff", 2);
+      glow(armX + 19, armY - 1, 10, "#ff456c");
+    } else {
+      weapon(armX, armY, cheer ? .12 : .56 + step * .14 + (swing ? Math.cos(swing * Math.PI) * 1.7 : 0), swing, color, unit.role === "champion" || unit.type === 4);
+    }
+
+    if (unit.role === "champion") {
+      poly([[-13,-40],[-15,-54],[-6,-49],[0,-59],[6,-49],[15,-54],[13,-40]], gold, ink);
+      oval(0, -46, 3, 3, "#ff3e75", ink);
+    }
     oval(armX, armY, 4, 3.4, skin, ink, 1.5);
     ctx.restore();
-    if (rival && unit.wounds && !unit.spin) {
-      rect(unit.x - 9, unit.y - 76, 18, 4, "#40152b");
-      rect(unit.x - 9, unit.y - 76, 9, 4, "#ff648b");
+    if (unit.maxHp && !unit.spin) {
+      const champion = unit.role === "champion";
+      const bar = champion ? 80 : 31;
+      const height = champion ? 151 : unit.role === "tank" ? 111 : 88;
+      const y = unit.y - height;
+      if (unit.weaponClock <= 1.05 && unit.stagger <= 0 && unit.x <= field + 84) {
+        starburst(unit.x, y - 18, 16, 8, "#ff5d7f");
+        label("!", unit.x, y - 17, 17, "#fff5be");
+      }
+      rect(unit.x - bar / 2 - 2, y - 2, bar + 4, 10, ink);
+      rect(unit.x - bar / 2, y, bar, 6, "#591531");
+      rect(unit.x - bar / 2, y, bar * unit.hp / unit.maxHp, 6, "#ff315b");
+      if (champion) label("♛ CHAMPION", unit.x, y - 10, 13, gold);
     }
     if (unit.type < 0) label(model?.heirName?.toUpperCase() || (tier === 0 ? "CAVEMAN" : "OVERLORD"), unit.x, unit.y + 13, 10, gold, 130);
   }
@@ -925,27 +972,32 @@
   }
 
   function drawMarkers() {
-    if (clash) {
-      const { x, squadPower, rivalPower, advancing } = clash;
-      const color = advancing ? cyan : "#ff5a83";
-      const throb = Math.sin(now / 125) * 4;
-      glow(x, 55, 57 + throb, advancing ? "#56fff976" : "#ff406b83");
-      oval(x, 68, 25 + throb, 8, null, color, 2);
-      line(x, 66, x, -13, color, 2);
-      rect(x - 41, -38, 82, 24, "#150f26ee");
-      label(squadPower + " ⚔ " + rivalPower, x, -26, 15, color, 74);
+    if (guard > 0) {
+      oval(field - 32, 34, 86, 57, "#67f9ff23", "#86fbff", 3);
+      oval(field - 32, 34, 77, 50, null, "#e2fffa98", 1.5);
     }
-    if (rallyPulse) {
-      const size = 18 + (1 - rallyPulse.life / .65) * 125;
-      oval(rallyPulse.x, 64, size, size * .27, null, "#8cffffa9", 3);
-    }
-    if (focus) {
-      const { x, y, time } = focus;
-      glow(x, y, 55, "#5dfaff76");
-      const wave = 1 - time % 1;
-      oval(x, y, 14 + wave * 55, 5 + wave * 14, null, "#92faff9a", 2);
-      line(x, y, x, y - 36, "#a9faff", 2);
-      label("⚡ " + Math.ceil(time) + "s", x, y - 42, 14, cyan);
+    if (sweep) {
+      const travel = 1 - sweep.time / (sweep.hyper ? .9 : .65);
+      const x = field - 135 + 385 * travel;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, sweep.time * 3);
+      if (sweep.hyper) {
+        const far = camera + viewWidth + 35;
+        ["#fa64c9", "#82f9fb", "#ffd764"].forEach((color, i) => {
+          line(camera - 35, 98 + i * 15, far, -72 - i * 8, color, 31 - i * 7);
+          line(camera - 35, 98 + i * 15, far, -72 - i * 8, "#fff7d7", 3);
+        });
+      }
+      line(x - 125, 55, x + 100, 5, sweep.color, sweep.hyper ? 35 : 20);
+      line(x - 125, 55, x + 100, 5, "#fff5dc", 5);
+      starburst(x + 48, 16, sweep.hyper ? 85 : 55, 9, sweep.color);
+      starburst(x + 48, 16, 21, 6, "#fff8d8");
+      const sticker = assistArt.get(assistStickers[tier]);
+      if (!sweep.hyper && sticker) {
+        const h = 76 * Math.min(1, sticker.naturalHeight / sticker.naturalWidth);
+        ctx.drawImage(sticker, x - 18, 15 - h / 2, 76, h);
+      }
+      ctx.restore();
     }
     drops.forEach(({ x, y, age }) => {
       const lift = motion.matches ? 0 : Math.sin(age * 6) * 4;
@@ -953,13 +1005,6 @@
       poly([[x-15,y-11+lift],[x-9,y-17+lift],[x+15,y-17+lift],[x+15,y+6+lift],[x-15,y+6+lift]], "#513453", gold);
       label("$", x, y - 5 + lift, 15, gold);
     });
-    if (raid) {
-      const { x, y, time } = raid;
-      glow(x, y, 40, "#ff3a7bb0");
-      rect(x - 33, y - 17, 66, 29, Math.floor(now / 150) % 2 ? "#c6275b" : "#6749a4");
-      label("RAID " + Math.ceil(time) + "s", x, y - 4, 12, "#fff4f2");
-      rect(x - 30, y + 7, 60 * time / raidSeconds, 3, gold);
-    }
   }
 
   function turfSticker(venue, index) {
@@ -1006,7 +1051,7 @@
     ctx.restore();
   }
 
-  function render(progress, bossReady, time, bossRatio, hqHp, maxHp, contested, rivalPressure) {
+  function render(progress, bossReady, time, bossRatio, hqHp, maxHp) {
     now = motion.matches ? 0 : time;
     resize();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1023,7 +1068,7 @@
     rect(hq - 59, healthY - 21, 118, 33, "#160c21f0");
     rect(hq - 55, healthY + 1, 110, 8, "#ab2555");
     rect(hq - 55, healthY + 1, 110 * hqHp / maxHp, 8, "#4bf3ac");
-    label("HQ " + hqHp + "/" + maxHp, hq, healthY - 9, 14, hqHp > 28 ? "#e0ffef" : "#ff9fba");
+    label("HQ " + Math.ceil(hqHp) + "/" + maxHp, hq, healthY - 9, 14, hqHp > 28 ? "#e0ffef" : "#ff9fba");
     venues.forEach((venue, i) => {
       if (venue.x < camera - 150 || venue.x > camera + viewWidth + 150) return;
       const boss = i === 5;
@@ -1032,14 +1077,8 @@
         boss ? gold : value >= 1 ? pink : palette[i], value, boss, boss && bossReady);
       if (boss) emblem(venue.x, -venue.h + 29, TIERS[tier].boss.id, gold, 22);
       if (!boss && value >= 1) turfSticker(venue, i);
-      if (!boss && value < 1) {
-        const y = -venue.h - 42;
-        rect(venue.x - 74, y - 10, 148, 21, contested[i] && Math.floor(now / 400) % 2 ? "#852347" : "#1b0d25ed");
-        line(venue.x - 74, y + 11, venue.x + 74, y + 11, "#ff577f");
-        label(contested[i] ? "CONTESTED!" : "GARRISON " + garrisonPower(i, rivalPressure), venue.x, y, 14, "#ffadbb");
-      }
     });
-    const defenders = [...rivals, ...outposts.filter((unit, i) => unit && i >= waveIndex && Math.abs(unit.x - camera - viewWidth / 2) <= viewWidth / 2 + 40)];
+    const defenders = rivals;
     [...squad.map(unit => [unit, false]), ...defenders.map(unit => [unit, true])]
       .sort(([a], [b]) => a.y - b.y).forEach(([unit, rival], i) => unitArt(unit, rival, i));
     drawMarkers();
@@ -1076,9 +1115,17 @@
       burst(hqLine, 28, "#ff527d", 25);
       popup(hqLine, -46, "−" + amount + " HQ HP", "#ff8da7", 22);
     },
-    get clash() { return clash; },
-    get camera() { return camera; }, get border() { return border; }, get focus() { return focus; },
-    get cooldown() { return cooldown; }, get raid() { return raid; }, get drops() { return drops; },
+    command, hyper, preview: plan,
+    get cooldown() { return cooldown; },
+    get combo() { return comboTime > 0 ? combo : 0; },
+    encounter(stakes) {
+      const current = phase();
+      const end = current === "build" ? ENCOUNTER.build : current === "peak" ? peakEnd : cycleEnd;
+      const wave = encounter.index === 5 ? null : current === "build" ? plan(encounter.index, stakes) : encounter;
+      return { phase: current, index: encounter.index, remaining: Math.max(0, end - encounter.elapsed),
+        lineup: wave?.lineup || [], budget: wave?.budget || 0, stakes: wave?.stakes ?? stakes,
+        arrived: encounter.launched, live: rivals.length, nextIn: Math.max(0, nextArrival() - encounter.elapsed) };
+    },
     pan(amount) { pan = clamp(pan + amount, -length, length); },
     point(clientX, clientY) {
       const bounds = canvas.getBoundingClientRect();

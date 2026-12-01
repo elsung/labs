@@ -44,6 +44,8 @@
   let beat = 0;
   let enabled = true;
   let mode = "streets";
+  let turbo = false;
+  const turboRate = 1.055;
   let era = 0;
   let studio = true;
   let studioLoading = false;
@@ -124,7 +126,7 @@
       percussion(time, boss ? .08 : .13, .24, voice.snare);
       tone(time, .12, .21, era < 2 ? 133 : 205, 76, "triangle", 1600);
     }
-    if (tick % 2 === 0 || tick === 13 || boss || mode === "overdrive") {
+    if (tick % 2 === 0 || tick === 13 || boss || turbo) {
       percussion(time, tick === 6 ? .11 : .045, tick % 4 === 2 ? .125 : .063, voice.hat);
     }
 
@@ -147,7 +149,7 @@
 
   function schedule() {
     if (!enabled || source || context.state !== "running") return;
-    const beatLength = mode === "boss" ? STEP / 2 : STEP;
+    const beatLength = STEP / (mode === "boss" ? 2 : 1) / (turbo ? turboRate : 1);
     if (next < context.currentTime) next = context.currentTime + .025;
     while (next < context.currentTime + .12) {
       const swing = beat % 2 ? beatLength * .14 : 0;
@@ -184,8 +186,8 @@
         source.start();
       }
     }
-    if (source) source.playbackRate.setTargetAtTime(mode === "overdrive" ? 1.055 : 1, context.currentTime, .1);
-    output.gain.setTargetAtTime(enabled ? (studio && source ? .32 : mode === "streets" ? .27 : .30) : 0, context.currentTime, .025);
+    if (source) source.playbackRate.setTargetAtTime(turbo ? turboRate : 1, context.currentTime, .1);
+    output.gain.setTargetAtTime(enabled ? (studio && source ? .32 : mode === "streets" && !turbo ? .27 : .30) : 0, context.currentTime, .025);
     if (enabled && !source && !timer) {
       next = context.currentTime + .03;
       timer = setInterval(schedule, 34);
@@ -245,9 +247,10 @@
     refresh();
   }
 
-  function setMode(value, eraIndex) {
-    if (value === mode && eraIndex === era) return;
+  function setMode(value, eraIndex, overdrive = value === "overdrive") {
+    if (value === mode && eraIndex === era && turbo === overdrive) return;
     mode = value;
+    turbo = overdrive;
     era = eraIndex;
     refresh();
   }
